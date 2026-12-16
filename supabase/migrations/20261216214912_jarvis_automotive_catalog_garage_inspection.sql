@@ -207,3 +207,91 @@ on conflict (brand_id, name) do nothing;
 
 update public.models set data_status = 'index_only'
 where data_status is null or data_status = '';
+
+
+-- Source references and an initial manufacturer-sourced generation catalog.
+insert into public.catalog_sources(name,publisher,url,market,source_type,license_notes) values
+ ('BMW Group · Historia Serie 3','BMW Group','https://www.bmwgroup.com/en/news/general/2025/50-years-BMW-3-series.html','Global','manufacturer','Fechas de generaciones publicadas por BMW Group.'),
+ ('Mercedes-Benz Media · Historia Clase C','Mercedes-Benz Media','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd','Global / Europa','manufacturer','Series y periodos de producción históricos publicados por Mercedes-Benz.'),
+ ('Toyota Global · Corolla generations','Toyota Motor Corporation','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html','Global / series listadas por Toyota','manufacturer','La página enumera años de lanzamiento de generaciones; intervalos entre lanzamientos orientativos.'),
+ ('Volkswagen Newsroom · 50 years of Golf','Volkswagen AG','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906','Global / historia del modelo','manufacturer','Fechas de generaciones Golf publicadas por Volkswagen Newsroom.')
+on conflict(name) do nothing;
+
+update public.models set aliases=array['Serie 3','BMW Serie 3','3-Series'] where name='3 Series' and brand_id=(select id from public.brands where name='BMW');
+update public.models set aliases=array['Clase C','Mercedes C-Class','C Class'] where name='C-Class' and brand_id=(select id from public.brands where name='Mercedes-Benz');
+update public.models set aliases=array['Toyota Corolla Sedan'] where name='Corolla' and brand_id=(select id from public.brands where name='Toyota');
+update public.models set aliases=array['VW Golf','Golf Mk'] where name='Golf' and brand_id=(select id from public.brands where name='Volkswagen');
+
+insert into public.generations(model_id,code,name,start_year,end_year,body_styles,source_name,source_url,data_status,verified_at)
+select m.id,g.code,g.name,g.start_year,g.end_year,g.body_styles,g.source_name,g.source_url,'verified',now()
+from (values
+ ('BMW','3 Series','E36','3.ª generación',1990,2000,array['Sedán','Coupé','Cabriolet','Compact','Touring'],'BMW Group · Historia Serie 3','https://www.bmwgroup.com/en/news/general/2025/50-years-BMW-3-series.html'),
+ ('BMW','3 Series','E46','4.ª generación',1997,2006,array['Sedán','Coupé','Cabriolet','Compact','Touring'],'BMW Group · Historia Serie 3','https://www.bmwgroup.com/en/news/general/2025/50-years-BMW-3-series.html'),
+ ('BMW','3 Series','E90/E91/E92/E93','5.ª generación',2004,2013,array['Sedán','Touring','Coupé','Cabriolet'],'BMW Group · Historia Serie 3','https://www.press.bmwgroup.com/global/article/attachment/T0454448EN/641539'),
+ ('BMW','3 Series','F30/F31/F34','6.ª generación',2011,2021,array['Sedán','Touring','Gran Turismo'],'BMW Group · Historia Serie 3','https://www.press.bmwgroup.com/global/article/attachment/T0454448EN/641539'),
+ ('BMW','3 Series','G20/G21','7.ª generación',2018,null,array['Sedán','Touring'],'BMW Group · Historia Serie 3','https://www.press.bmwgroup.com/global/article/attachment/T0454448EN/641539'),
+ ('Mercedes-Benz','C-Class','W202/S202','Primera Clase C',1993,2001,array['Sedán','Familiar'],'Mercedes-Benz Media · Historia Clase C','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd'),
+ ('Mercedes-Benz','C-Class','W203/S203/CL203','Segunda Clase C',2000,2011,array['Sedán','Familiar','Sport Coupé'],'Mercedes-Benz Media · Historia Clase C','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd'),
+ ('Mercedes-Benz','C-Class','W204/S204/C204','Tercera Clase C',2007,2015,array['Sedán','Familiar','Coupé'],'Mercedes-Benz Media · Historia Clase C','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd'),
+ ('Mercedes-Benz','C-Class','W205/S205/C205/A205','Cuarta Clase C',2014,2023,array['Sedán','Familiar','Coupé','Cabriolet'],'Mercedes-Benz Media · Historia Clase C','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd'),
+ ('Mercedes-Benz','C-Class','W206','Quinta Clase C',2021,null,array['Sedán','Familiar'],'Mercedes-Benz Media · Historia Clase C','https://media.mercedes-benz.com/en/article/3c077846-2100-4fbd-ba93-b1c15e9d33dd'),
+ ('Toyota','Corolla','GEN-7','7.ª generación',1991,1995,array['Sedán','Hatchback','Familiar'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Toyota','Corolla','GEN-8','8.ª generación',1995,2000,array['Sedán','Hatchback','Familiar'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Toyota','Corolla','GEN-9','9.ª generación',2000,2006,array['Sedán','Hatchback','Familiar'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Toyota','Corolla','GEN-10','10.ª generación',2006,2012,array['Sedán','Hatchback','Familiar'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Toyota','Corolla','GEN-11','11.ª generación',2012,2019,array['Sedán','Hatchback','Familiar'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Toyota','Corolla','GEN-12','12.ª generación',2019,null,array['Sedán','Hatchback','Familiar','Crossover'],'Toyota Global · Corolla generations','https://global.toyota/en/mobility/toyota-brand/gallery/corolla.html'),
+ ('Volkswagen','Golf','Mk3','3.ª generación',1991,1997,array['Hatchback','Cabriolet','Variant'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906'),
+ ('Volkswagen','Golf','Mk4','4.ª generación',1997,2003,array['Hatchback','Variant'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906'),
+ ('Volkswagen','Golf','Mk5','5.ª generación',2003,2008,array['Hatchback','Variant'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906'),
+ ('Volkswagen','Golf','Mk6','6.ª generación',2008,2012,array['Hatchback','Variant','Cabriolet'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906'),
+ ('Volkswagen','Golf','Mk7','7.ª generación',2012,2019,array['Hatchback','Variant','Sportsvan'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906'),
+ ('Volkswagen','Golf','Mk8','8.ª generación',2019,null,array['Hatchback','Variant'],'Volkswagen Newsroom · 50 years of Golf','https://www.volkswagen-newsroom.com/en/50-years-of-golf-2024-17906')
+) as g(brand_name,model_name,code,name,start_year,end_year,body_styles,source_name,source_url)
+join public.brands b on b.name=g.brand_name
+join public.models m on m.brand_id=b.id and m.name=g.model_name
+where not exists (select 1 from public.generations existing where existing.model_id=m.id and existing.code=g.code);
+
+insert into public.versions(generation_id,name,market,years,body_style,data_status,verified_at)
+select g.id,v.name,'Lanzamiento Mercedes-Benz Europa',v.years,'Sedán','verified',now()
+from (values
+ ('C 180','1993–2000'),('C 200','1993–2000'),('C 220','1993–2000'),('C 280','1993–2000'),
+ ('C 200 Diesel','1993–2000'),('C 220 Diesel','1993–2000'),('C 250 Diesel','1993–2000'),
+ ('C 230 Kompressor','1995–2000'),('C 220 CDI','1997–2000'),('C 36 AMG','1993–2000')
+) v(name,years)
+join public.generations g on g.code='W202/S202'
+join public.models m on m.id=g.model_id join public.brands b on b.id=m.brand_id and b.name='Mercedes-Benz'
+where not exists (select 1 from public.versions old where old.generation_id=g.id and old.name=v.name);
+
+insert into public.engines(name,fuel,aspiration,configuration,displacement_cc,cylinders,power_kw,power_hp,market,start_year,end_year,notes,source_name,source_url)
+select e.name,e.fuel,e.aspiration,e.configuration,e.displacement_cc,e.cylinders,e.power_kw,e.power_hp,
+       'Mercedes-Benz Europe · factory launch data',e.start_year,e.end_year,e.notes,
+       'Mercedes-Benz Media · 30 years of the 202 series',
+       'https://media.mercedes-benz.com/en/article/e8cd17bc-742d-4ef5-a784-7057c08b5975'
+from (values
+ ('C 180','Gasolina',null,null,null,null,90::numeric,122::numeric,1993,2000,null),
+ ('C 200','Gasolina',null,null,null,null,100::numeric,136::numeric,1993,2000,null),
+ ('C 220','Gasolina',null,null,null,null,110::numeric,150::numeric,1993,2000,null),
+ ('C 280','Gasolina',null,'Seis cilindros en línea',null,6,142::numeric,193::numeric,1993,2000,null),
+ ('C 200 Diesel','Diésel',null,null,null,null,55::numeric,75::numeric,1993,2000,null),
+ ('C 220 Diesel','Diésel',null,null,null,null,70::numeric,95::numeric,1993,2000,null),
+ ('C 250 Diesel','Diésel',null,null,null,null,83::numeric,113::numeric,1993,2000,null),
+ ('C 230 Kompressor','Gasolina','Compresor mecánico Roots',null,null,null,142::numeric,193::numeric,1995,2000,'Versión sobrealimentada presentada en 1995.'),
+ ('C 220 CDI','Diésel','Inyección directa common rail',null,null,null,92::numeric,125::numeric,1997,2000,'Primera unidad diésel Mercedes-Benz de turismo con inyección directa common rail.'),
+ ('C 36 AMG','Gasolina',null,'Seis cilindros en línea',3600,6,206::numeric,280::numeric,1993,2000,'Motor de 3,6 litros desarrollado para el C 36 AMG.')
+) as e(name,fuel,aspiration,configuration,displacement_cc,cylinders,power_kw,power_hp,start_year,end_year,notes)
+where not exists (select 1 from public.engines old where old.name=e.name and old.source_name='Mercedes-Benz Media · 30 years of the 202 series' and old.market='Mercedes-Benz Europe · factory launch data');
+
+insert into public.version_engines(version_id,engine_id,is_primary)
+select v.id,e.id,true from public.versions v
+join public.generations g on g.id=v.generation_id and g.code='W202/S202'
+join public.engines e on e.name=v.name and e.source_name='Mercedes-Benz Media · 30 years of the 202 series'
+where not exists (select 1 from public.version_engines ve where ve.version_id=v.id and ve.engine_id=e.id);
+
+insert into public.spec_values(version_id,field,value,unit,market,source_name,source_url,verified_at,source_accessed_at,confidence)
+select v.id,'Potencia máxima',e.power_kw::text,'kW','Mercedes-Benz Europe · factory launch data',
+       e.source_name,e.source_url,now(),now(),1.0
+from public.versions v
+join public.generations g on g.id=v.generation_id and g.code='W202/S202'
+join public.engines e on e.name=v.name and e.source_name='Mercedes-Benz Media · 30 years of the 202 series'
+where not exists (select 1 from public.spec_values old where old.version_id=v.id and old.field='Potencia máxima' and old.source_url=e.source_url);
