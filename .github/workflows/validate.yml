@@ -19,5 +19,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Validate JavaScript, HTML scripts and PWA manifest
+      - name: Validate JavaScript, HTML scripts, PWA manifest and client privacy
         run: node scripts/validate.mjs
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase identify function
+        run: deno check supabase/functions/identify/index.ts
+      - name: Test image and history payload helpers
+        run: deno test supabase/functions/identify/scan_helpers_test.ts
