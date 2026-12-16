@@ -1,0 +1,72 @@
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+
+const files = ["config.js", "settings.js", "identify.js", "history.js", "sw.js"];
+const errors = [];
+
+for (const file of files) {
+  try {
+    const source = await readFile(file, "utf8");
+    new vm.Script(source, { filename: file });
+    console.log("OK JS:", file);
+  } catch (error) {
+    errors.push(file + ": " + error.message);
+  }
+}
+
+try {
+  const html = await readFile("index.html", "utf8");
+  const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter((match) => !/\bsrc\s*=/.test(match[1]) && match[2].trim());
+
+  if (!inlineScripts.length) errors.push("index.html: no se encontró el script principal");
+  inlineScripts.forEach((match, index) => {
+    try {
+      new vm.Script(match[2], { filename: "index.html:inline-script-" + (index + 1) });
+      console.log("OK inline JS:", index + 1);
+    } catch (error) {
+      errors.push("index.html inline JS " + (index + 1) + ": " + error.message);
+    }
+  });
+
+  for (const required of ["config.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
+    if (!html.includes(required)) errors.push("index.html: falta referencia a " + required);
+  }
+  for (const elementId of ["bHistory", "history", "historyList", "historyClose"]) {
+    if (!html.includes('id="' + elementId + '"')) errors.push("index.html: falta elemento " + elementId);
+  }
+} catch (error) {
+  errors.push("index.html: " + error.message);
+}
+
+try {
+  const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
+  if (!manifest.name || !manifest.start_url || manifest.display !== "standalone") {
+    errors.push("manifest.json: faltan campos mínimos de PWA");
+  } else {
+    console.log("OK manifest.json");
+  }
+} catch (error) {
+  errors.push("manifest.json: " + error.message);
+}
+
+try {
+  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "index.html"];
+  for (const file of publicFiles) {
+    const source = await readFile(file, "utf8");
+    if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
+    if (/SUPABASE_SERVICE_ROLE_KEY\s*=|KEY_ENC_SECRET\s*=|sb_secret_[A-Za-z0-9_-]{16,}/i.test(source)) {
+      errors.push(file + ": posible secreto de servidor en el frontend");
+    }
+  }
+} catch (error) {
+  errors.push("privacy check: " + error.message);
+}
+
+if (errors.length) {
+  console.error("\nVALIDATION FAILED");
+  errors.forEach((error) => console.error("- " + error));
+  process.exitCode = 1;
+} else {
+  console.log("\nVALIDATION PASSED");
+}
