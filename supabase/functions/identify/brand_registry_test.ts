@@ -35,6 +35,19 @@ Deno.test("accepts an automotive manufacturer entity", () => {
   if (!result || result.domain !== "cheryinternational.com") throw new Error("manufacturer website not resolved");
 });
 
+Deno.test("rejects a generic manufacturer with no automotive classification", () => {
+  const entity = {
+    labels: { en: { value: "Chery" } },
+    claims: {
+      P31: [claim({ id: "Q13235160" })],
+      P856: [claim("https://www.cheryinternational.com/")],
+    },
+  };
+  if (extractBrandWebsiteFromEntity(entity, "Chery", "Q457")) {
+    throw new Error("accepted a generic manufacturer as an automotive brand");
+  }
+});
+
 Deno.test("does not accept unrelated entities or imprecise name matches", () => {
   const unrelated = {
     labels: { en: { value: "Aion token" } },
