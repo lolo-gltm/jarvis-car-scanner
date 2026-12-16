@@ -349,12 +349,13 @@ function catalogNeedsResearch(candidates: any[], catalog: any) {
     (!item.model || normalizeCatalogName(item.model.name) === keyModel)
   );
   if (!match) return true;
-  if (!match.brand?.official_domains?.length) return true;
   const generation = findGeneration(match.generations ?? [], candidate.generation);
   if (!generation) return true;
   const exact = (match.versions ?? []).filter((version: any) =>
     version.data_status === "verified" || version.data_status === "partial"
   );
+  // An already complete, cited technical record needs no website discovery.
+  // Otherwise, a missing domain is resolved only after this catalog-gap check.
   return exact.length === 0 || exact.some((version: any) =>
     !(version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) ||
     !(version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
