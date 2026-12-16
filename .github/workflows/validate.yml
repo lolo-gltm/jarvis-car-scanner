@@ -33,3 +33,5 @@ jobs:
         run: deno test supabase/functions/identify/scan_helpers_test.ts
       - name: Test official manufacturer source validation
         run: deno test supabase/functions/identify/catalog_research_test.ts
+      - name: Test official brand website resolution
+        run: deno test supabase/functions/identify/brand_registry_test.ts
