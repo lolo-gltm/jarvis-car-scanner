@@ -8,6 +8,7 @@ Escáner de automóviles para Android/Chrome, con detector de vehículos en cám
 - Se pueden capturar hasta cuatro fotos del mismo vehículo y enviarlas juntas al modelo con visión.
 - El reconocimiento devuelve candidatos probables, observaciones visuales, confianza, versiones y motores posibles; no confirma motorización ni versión exacta solo por imagen.
 - Las claves de OpenRouter se guardan cifradas en Supabase y no se exponen en el navegador.
+- Cada identificación correcta guarda las fotos originales enviadas al modelo, el prompt de sistema/usuario, la respuesta, el modelo y el uso informado por OpenRouter en el historial privado de la cuenta.
 - Las Edge Functions `settings`, `identify`, `chat`, `catalog` y `vin` viven en Supabase.
 
 ## Archivos de la aplicación
@@ -15,6 +16,8 @@ Escáner de automóviles para Android/Chrome, con detector de vehículos en cám
 - `index.html`: interfaz y cámara.
 - `settings.js`: autenticación, clave OpenRouter y selector de modelos.
 - `identify.js`: envío de capturas y presentación del resultado.
+- `history.js`: historial privado, fotos temporales firmadas y detalle de la solicitud/respuesta de OpenRouter.
+- `supabase/functions/identify/`: código versionado de la función de reconocimiento y pruebas unitarias.
 - `config.js`: URL Supabase y clave pública/anon exclusivamente.
 - `sw.js`: caché del shell para abrir la interfaz sin conexión.
 - `manifest.json` e `icon.svg`: instalación como PWA.
@@ -41,8 +44,9 @@ Pruebas manuales recomendadas:
 4. Verificar que el contador sea correcto y que se puedan borrar las fotos.
 5. Identificarse, cargar la clave OpenRouter y seleccionar un modelo con visión.
 6. Ejecutar identificación y comprobar que el resultado muestre la cantidad de fotos, confianza y dudas del modelo.
-7. Recargar la app y comprobar que el shell esté cacheado; el detector/IA requieren conexión para descargar modelos o consultar servicios externos.
+7. Abrir HIST., comprobar que el escaneo y las fotos sigan después de recargar y revisar el detalle guardado de OpenRouter.
+8. Verificar que una cuenta distinta no pueda consultar la tabla `scans` ni abrir las fotos de otra cuenta.
 
 ## Privacidad
 
-Las fotos capturadas se mantienen en memoria del navegador. Solo se envían al backend cuando el usuario pulsa **IDENTIFICAR CON JARVIS**. El service worker guarda archivos estáticos de la interfaz, no fotos ni credenciales.
+Las fotos se mantienen en memoria hasta que el usuario pulsa **IDENTIFICAR CON JARVIS**. Tras una identificación correcta se guardan en el bucket privado `scan-photos`, bajo una carpeta por usuario y escaneo. La tabla `scans` conserva el resultado normalizado, el prompt enviado, la respuesta de OpenRouter, el modelo, el uso de tokens/costo informado y las huellas SHA-256 de las fotos. El historial aplica RLS por usuario y las imágenes se muestran mediante URLs firmadas de duración limitada. No se guardan la clave API, el encabezado Authorization ni tokens de sesión. El service worker no cachea fotos privadas ni respuestas.
