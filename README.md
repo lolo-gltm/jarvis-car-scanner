@@ -15,7 +15,8 @@ Escáner de automóviles para Android/Chrome, con detector de vehículos en cám
 
 - `index.html`: interfaz y cámara.
 - `settings.js`: autenticación, clave OpenRouter y selector de modelos.
-- `identify.js`: envío de capturas y presentación del resultado.
+- `identify.js`: envío de capturas y navegación automática a la ficha del vehículo.
+- `vehicle.html`, `vehicle.css`, `vehicle.js`: ficha detallada con galería ampliable, datos identificados, motores posibles, observaciones y candidatos alternativos.
 - `history.js`: historial privado, fotos temporales firmadas y detalle de la solicitud/respuesta de OpenRouter.
 - `supabase/functions/identify/`: código versionado de la función de reconocimiento y pruebas unitarias.
 - `config.js`: URL Supabase y clave pública/anon exclusivamente.
@@ -44,8 +45,10 @@ Pruebas manuales recomendadas:
 4. Verificar que el contador sea correcto y que se puedan borrar las fotos.
 5. Identificarse, cargar la clave OpenRouter y seleccionar un modelo con visión.
 6. Ejecutar identificación y comprobar que el resultado muestre la cantidad de fotos, confianza y dudas del modelo.
-7. Abrir HIST., comprobar que el escaneo y las fotos sigan después de recargar y revisar el detalle guardado de OpenRouter.
-8. Verificar que una cuenta distinta no pueda consultar la tabla `scans` ni abrir las fotos de otra cuenta.
+7. Tras identificar, comprobar que se abra automáticamente `vehicle.html` y que muestre las fotos, los datos del modelo y las estimaciones.
+8. Desde HIST., abrir una ficha anterior y comprobar que cargue sus fotos privadas con enlaces temporales.
+9. Revisar el detalle guardado de OpenRouter.
+10. Verificar que una cuenta distinta no pueda consultar la tabla `scans` ni abrir las fotos de otra cuenta.
 
 ## Privacidad
 
