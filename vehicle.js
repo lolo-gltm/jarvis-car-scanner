@@ -1,0 +1,196 @@
+// JARVIS Car Scanner · Ficha ampliada del vehículo
+(() => {
+  const $ = id => document.getElementById(id);
+  const scanId = new URLSearchParams(location.search).get("id");
+  let photoUrls = [], currentPhoto = 0, currentShareText = "", toastTimer;
+
+  const node = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text !== undefined && text !== null) el.textContent = String(text);
+    return el;
+  };
+  const clean = value => String(value ?? "").trim();
+  const hideEmpty = (id, hide) => $(id).classList.toggle("hidden", !!hide);
+  const setText = (id, value) => { $(id).textContent = clean(value); };
+  const showState = (message, error = false) => {
+    setText("stateMessage", message);
+    $("statePanel").classList.remove("hidden");
+    $("vehicleContent").classList.add("hidden");
+    $("statePanel").classList.toggle("state-error", error);
+  };
+  const addDataCell = (grid, label, value) => {
+    if (!clean(value)) return;
+    const cell = node("div", "data-cell");
+    cell.append(node("span", "data-label", label), node("strong", "data-value", value));
+    grid.append(cell);
+  };
+  const addOption = (container, tag, title, description) => {
+    const card = node("article", "option-card");
+    card.append(node("span", "option-tag", tag), node("h3", "", title));
+    if (description) card.append(node("p", "", description));
+    container.append(card);
+  };
+  function selectPhoto(index) {
+    currentPhoto = index;
+    $("heroPhoto").src = photoUrls[index];
+    $("heroPhoto").alt = "Foto " + (index + 1) + " del vehículo";
+    Array.from($("photoThumbs").children).forEach((el, i) => el.classList.toggle("active", i === index));
+  }
+  function renderPhotos(urls) {
+    photoUrls = (urls || []).filter(Boolean);
+    if (!photoUrls.length) { $("gallerySection").classList.add("hidden"); return; }
+    $("gallerySection").classList.remove("hidden");
+    setText("photoCount", photoUrls.length + (photoUrls.length === 1 ? " FOTO" : " FOTOS"));
+    const thumbs = $("photoThumbs");
+    thumbs.textContent = "";
+    photoUrls.forEach((url, index) => {
+      const button = node("button", "thumb-button" + (index === 0 ? " active" : ""));
+      button.type = "button";
+      button.setAttribute("aria-label", "Mostrar foto " + (index + 1));
+      const image = node("img");
+      image.src = url; image.alt = "Vista " + (index + 1) + " del vehículo"; image.loading = "lazy";
+      button.append(image);
+      button.addEventListener("click", () => selectPhoto(index));
+      thumbs.append(button);
+    });
+    selectPhoto(0);
+  }
+  function render(result, photos, metadata) {
+    const data = result && typeof result === "object" ? result : {};
+    const candidates = Array.isArray(data.candidates) ? data.candidates : [];
+    const best = candidates[0] || null;
+    const name = best ? [best.make, best.model].filter(Boolean).join(" ") : "Vehículo no identificado";
+    setText("vehicleMake", best?.make || "JARVIS SCAN");
+    setText("vehicleTitle", name);
+    setText("vehicleMeta", [best?.generation, best?.year_estimate || best?.years, best?.body].filter(Boolean).join(" · ") || "No se pudo establecer la generación exacta.");
+    const confidence = best && Number.isFinite(Number(best.confidence)) ? Math.max(0, Math.min(1, Number(best.confidence))) : null;
+    setText("confidenceBadge", confidence === null ? "CONFIANZA NO DISPONIBLE" : Math.round(confidence * 100) + "% PROBABLE");
+    $("confidenceBar").style.width = confidence === null ? "0%" : Math.round(confidence * 100) + "%";
+    setText("trimBadge", best?.trim_confident ? "VERSIÓN CON INDICIOS VISIBLES" : "VERSIÓN POR CONFIRMAR");
+
+    const grid = $("overviewGrid");
+    grid.textContent = "";
+    addDataCell(grid, "MARCA", best?.make);
+    addDataCell(grid, "MODELO", best?.model);
+    addDataCell(grid, "GENERACIÓN", best?.generation);
+    addDataCell(grid, "PRODUCCIÓN", best?.years);
+    addDataCell(grid, "AÑO ESTIMADO", best?.year_estimate);
+    addDataCell(grid, "CARROCERÍA", best?.body);
+    if (!grid.children.length) grid.append(node("p", "note-panel", "JARVIS no pudo extraer datos suficientes. Probá con fotos más claras de frente, lateral y parte trasera."));
+
+    const observations = Array.isArray(data.observations) ? data.observations.filter(Boolean) : [];
+    $("observationsList").textContent = "";
+    observations.forEach(item => $("observationsList").append(node("span", "observation-chip", item)));
+    const cues = Array.isArray(best?.visual_cues) ? best.visual_cues.filter(Boolean) : [];
+    $("visualCueList").textContent = "";
+    cues.forEach(item => $("visualCueList").append(node("li", "", item)));
+    hideEmpty("visualCues", !cues.length);
+    hideEmpty("observationsSection", !observations.length && !cues.length);
+
+    const trims = Array.isArray(best?.trim_options) ? best.trim_options : [];
+    $("trimList").textContent = "";
+    trims.forEach((item, index) => addOption($("trimList"), "OPCIÓN " + (index + 1), item.name, item.how_to_tell));
+    if (best?.trim_confident && !trims.length) addOption($("trimList"), "INDICIOS VISIBLES", "Versión sugerida", "JARVIS encontró indicios visuales, pero conviene confirmarla con insignias y equipamiento.");
+    hideEmpty("trimSection", !trims.length && !best?.trim_confident);
+
+    const engines = Array.isArray(best?.engine_options) ? best.engine_options : [];
+    $("engineList").textContent = "";
+    engines.forEach((item, index) => addOption($("engineList"), "MOTOR POSIBLE " + (index + 1), item.engine, item.note));
+    hideEmpty("engineSection", !engines.length);
+
+    const market = clean(data.market_note);
+    setText("marketNote", market);
+    hideEmpty("marketSection", !market);
+    const uncertainty = clean(data.uncertainty);
+    setText("uncertaintyNote", uncertainty || "No hay una advertencia adicional, pero la identificación sigue siendo visual.");
+    const askFor = clean(data.ask_for);
+    setText("askForText", askFor);
+    hideEmpty("askFor", !askFor);
+    hideEmpty("uncertaintySection", !uncertainty && !askFor);
+
+    const alternatives = candidates.slice(1);
+    $("alternativesList").textContent = "";
+    alternatives.forEach((item, index) => {
+      const pct = Math.round(Math.max(0, Math.min(1, Number(item.confidence) || 0)) * 100);
+      const title = [item.make, item.model].filter(Boolean).join(" ") || "Candidato alternativo";
+      const detail = [item.generation, item.years, item.body, pct + "% probable"].filter(Boolean).join(" · ");
+      addOption($("alternativesList"), "ALTERNATIVA " + (index + 1), title, detail);
+    });
+    hideEmpty("alternativesSection", !alternatives.length);
+
+    renderPhotos(photos);
+    const model = metadata?.model || "Modelo no informado";
+    const date = metadata?.created_at ? new Date(metadata.created_at).toLocaleString("es-AR") : "fecha actual";
+    setText("recordMeta", model + " · " + (photos || []).length + " foto(s) · " + date);
+    setText("recordStatus", metadata?.saved ? "✓ GUARDADO EN HISTORIAL PRIVADO" : "RESULTADO TEMPORAL · NO GUARDADO");
+    currentShareText = [
+      "JARVIS CAR SCANNER", name, $("vehicleMeta").textContent,
+      confidence === null ? "" : Math.round(confidence * 100) + "% de confianza visual",
+      engines.length ? "Motores posibles: " + engines.map(x => x.engine).join(", ") : "",
+      "Datos estimados: confirmar versión y motor mediante VIN o documentación."
+    ].filter(Boolean).join("\n");
+    $("statePanel").classList.add("hidden");
+    $("vehicleContent").classList.remove("hidden");
+  }
+  async function loadSaved() {
+    const cfg = window.JCS_CONFIG || {};
+    if (!window.supabase || !cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY) throw new Error("No se pudo conectar con Supabase para abrir la ficha privada.");
+    const sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+    const { data: auth, error: authError } = await sb.auth.getSession();
+    if (authError) throw authError;
+    if (!auth?.session) throw new Error("Tu sesión no está activa. Iniciá sesión desde el escáner para ver tus fichas privadas.");
+    const { data: scan, error } = await sb.from("scans").select("id,created_at,result,photo_paths").eq("id", scanId).maybeSingle();
+    if (error) throw error;
+    if (!scan) throw new Error("No encontré este escaneo en tu historial o no tenés permiso para verlo.");
+    const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
+    const signed = await Promise.all(paths.map(async path => {
+      const { data, error: signError } = await sb.storage.from("scan-photos").createSignedUrl(path, 3600);
+      return !signError && data?.signedUrl ? data.signedUrl : null;
+    }));
+    const record = scan.result && typeof scan.result === "object" ? scan.result : {};
+    const identification = record.identification || record;
+    render(identification, signed.filter(Boolean), {
+      model: record.openrouter_response?.model || record.openrouter_request?.model,
+      created_at: scan.created_at, saved: true
+    });
+  }
+  async function loadTemporary() {
+    const raw = sessionStorage.getItem("jcs_pending_vehicle");
+    if (!raw) throw new Error("No encontré el resultado temporal. Volvé al escáner y repetí la identificación.");
+    const pending = JSON.parse(raw);
+    sessionStorage.removeItem("jcs_pending_vehicle");
+    render(pending.result, Array.isArray(pending.photos) ? pending.photos : [], pending);
+  }
+  function toast(message) {
+    const el = $("toast");
+    el.textContent = message; el.classList.add("visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("visible"), 2400);
+  }
+  async function share() {
+    if (!currentShareText) return;
+    try {
+      if (navigator.share) await navigator.share({ title: "Ficha del vehículo · JARVIS", text: currentShareText });
+      else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(currentShareText); toast("Ficha copiada al portapapeles."); }
+      else toast("Tu navegador no permite compartir desde esta pantalla.");
+    } catch (error) { if (error?.name !== "AbortError") toast("No se pudo compartir la ficha."); }
+  }
+
+  $("photoStage").addEventListener("click", () => {
+    if (!photoUrls[currentPhoto]) return;
+    $("viewerImage").src = photoUrls[currentPhoto];
+    $("viewerCaption").textContent = "FOTO " + (currentPhoto + 1) + " / " + photoUrls.length;
+    $("photoViewer").classList.remove("hidden");
+  });
+  $("photoViewerClose").addEventListener("click", () => $("photoViewer").classList.add("hidden"));
+  $("photoViewer").addEventListener("click", event => { if (event.target === $("photoViewer")) $("photoViewer").classList.add("hidden"); });
+  $("shareButton").addEventListener("click", share);
+  $("shareBottom").addEventListener("click", share);
+  window.addEventListener("keydown", event => { if (event.key === "Escape") $("photoViewer").classList.add("hidden"); });
+
+  (async () => {
+    try { if (scanId) await loadSaved(); else await loadTemporary(); }
+    catch (error) { showState(error?.message || "No se pudo cargar la ficha del vehículo.", true); }
+  })();
+})();
