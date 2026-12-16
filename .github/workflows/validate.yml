@@ -31,3 +31,5 @@ jobs:
         run: deno check supabase/functions/decode-vin/index.ts
       - name: Test image and history payload helpers
         run: deno test supabase/functions/identify/scan_helpers_test.ts
+      - name: Test official manufacturer source validation
+        run: deno test supabase/functions/identify/catalog_research_test.ts
