@@ -57,6 +57,11 @@ export function safePositiveNumber(value: unknown, max: number): number | null {
   return Number.isFinite(number) && number > 0 && number <= max ? number : null;
 }
 
+export function safePositiveInteger(value: unknown, max: number): number | null {
+  const number = safePositiveNumber(value, max);
+  return number !== null && Number.isInteger(number) ? number : null;
+}
+
 export function safeText(value: unknown, max = 160): string {
   return String(value ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 }
