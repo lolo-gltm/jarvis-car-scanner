@@ -61,18 +61,33 @@
   async function run() {
     const info = $('info'), btn = $('bId');
     const sb = window.JCS_sb;
-    window.JCS_hold = true;
-    if (!sb) { info.textContent = 'Falta conectar Supabase (config.js).'; return; }
+    if (!sb) {
+      window.JCS_hold = false;
+      info.textContent = 'Falta conectar Supabase (config.js).';
+      return;
+    }
+
     const selectedImages = Array.isArray(window.JCS_captures) && window.JCS_captures.length
       ? window.JCS_captures.slice(0, 4)
       : (window.lastCap ? [window.lastCap] : []);
-    if (!selectedImages.length) { info.textContent = 'Primero capturá un vehículo.'; return; }
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) { info.innerHTML = 'Ingresá a tu cuenta desde <b>⚙</b> para identificar.'; return; }
+    if (!selectedImages.length) {
+      window.JCS_hold = false;
+      info.textContent = 'Primero capturá un vehículo.';
+      return;
+    }
 
     btn.disabled = true;
-    info.textContent = 'JARVIS analizando la imagen…';
+    window.JCS_hold = true;
+    info.textContent = 'JARVIS analizando ' + selectedImages.length + ' foto(s)…';
     try {
+      const auth = await sb.auth.getSession();
+      if (auth.error) throw auth.error;
+      const session = auth.data?.session;
+      if (!session) {
+        info.innerHTML = 'Ingresá a tu cuenta desde <b>⚙</b> para identificar.';
+        return;
+      }
+
       const imgs = await Promise.all(selectedImages.map(src => downscale(src)));
       const { data, error } = await sb.functions.invoke('identify', { body: { images: imgs } });
       if (error) {
@@ -81,11 +96,12 @@
         throw new Error(ERR[m] || m);
       }
       if (data && data.error) throw new Error(ERR[data.error] || data.error);
-      info.innerHTML = render(data.result) +
-        '<div style="margin-top:4px;opacity:.55;font-size:11px">Modelo: ' + esc(data.model) + ' · fotos analizadas: ' + imgs.length + '</div>';
+      info.innerHTML = render(data?.result || {}) +
+        '<div style="margin-top:4px;opacity:.55;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>';
     } catch (e) {
-      info.innerHTML = '<span style="color:#ff7a7a">' + esc(e.message) + '</span>';
+      info.innerHTML = '<span style="color:#ff7a7a">' + esc(e.message || 'Error inesperado') + '</span>';
     } finally {
+      window.JCS_hold = false;
       btn.disabled = false;
     }
   }
