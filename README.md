@@ -39,7 +39,10 @@ Módulos disponibles en `library.html`:
 
 NHTSA vPIC tiene una cobertura centrada en vehículos destinados al mercado de Estados Unidos. Para VIN de otros mercados puede entregar información incompleta o no encontrar datos. Los resultados se deben contrastar con documentación del fabricante.
 
-La función `identify` consulta el catálogo después de recibir la respuesta de OpenRouter. La ficha muestra ambas partes por separado: la hipótesis visual y las coincidencias disponibles en el catálogo. No se generan datos de motor, potencia o torque cuando no existe una fuente técnica registrada.
+La función `identify` consulta primero la enciclopedia Supabase para el candidato que detectó OpenRouter. Cuando faltan generaciones, versiones, motores o especificaciones, realiza una segunda petición a OpenRouter con su herramienta `openrouter:web_search`, limitada a dominios oficiales de la marca guardados en `brands.official_domains`. Las búsquedas solo se ejecutan ante faltantes para evitar consultas y costes innecesarios.
+
+Solo se incorporan datos cuya URL aparece como cita de la respuesta de búsqueda y cuyo dominio coincide con la lista oficial permitida. Las versiones, motores y especificaciones requieren su propia cita oficial; no se hereda la fuente de la generación para respaldar cifras técnicas. Si no existe una cita suficiente, el resultado se mantiene como pendiente y no se inventa. Las búsquedas, dominios, citas y cantidad de filas incorporadas quedan guardadas con el escaneo.
+
 
 ## Configuración de Supabase
 
