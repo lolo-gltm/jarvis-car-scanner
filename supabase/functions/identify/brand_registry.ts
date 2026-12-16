@@ -57,6 +57,9 @@ export function extractOfficialDomain(rawUrl: unknown): { domain: string; websit
     if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443")) return null;
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
     if (!host || host.length > 253 || host.includes("..")) return null;
+    // Never treat reserved documentation/testing namespaces as genuine manufacturer sites.
+    const labels = host.split(".");
+    if (labels.some((label) => ["example", "test", "invalid", "localhost"].includes(label))) return null;
     if (BLOCKED_HOSTS.some((blocked) => host === blocked || host.endsWith("." + blocked))) return null;
     if (/^\d+(\.\d+){3}$/.test(host) || host.startsWith("[") || !host.includes(".")) return null;
     url.hash = "";
