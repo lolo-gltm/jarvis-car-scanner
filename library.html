@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#030806">
+  <meta name="description" content="Catálogo técnico, lector VIN, inspección y garaje personal de JARVIS Car Scanner">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="library.css">
+  <title>JARVIS · Catálogo y Garaje</title>
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <a class="back" href="./index.html">← ESCÁNER</a>
+      <div class="brand"><span class="live"></span>JARVIS <small>GARAGE SYSTEM</small></div>
+      <span id="accountStatus" class="account">COMPROBANDO SESIÓN…</span>
+    </header>
+
+    <section class="intro">
+      <p class="eyebrow">LOLO PRODUCTION · AUTOMOTIVE DATABASE</p>
+      <h1>CATÁLOGO <span>&</span> GARAGE</h1>
+      <p>Datos técnicos con fuente, identificación visual separada de los datos confirmados y herramientas personales para tus vehículos.</p>
+      <div id="globalNotice" class="notice">Conectando con Supabase…</div>
+    </section>
+
+    <nav class="tabs" aria-label="Módulos JARVIS">
+      <button class="tab active" data-tab="catalog" type="button">CATÁLOGO</button>
+      <button class="tab" data-tab="vin" type="button">LECTOR VIN</button>
+      <button class="tab" data-tab="inspect" type="button">INSPECCIÓN</button>
+      <button class="tab" data-tab="compare" type="button">COMPARADOR</button>
+      <button class="tab" data-tab="garage" type="button">MI GARAJE</button>
+    </nav>
+
+    <main>
+      <section class="panel active" id="tab-catalog">
+        <div class="section-title"><div><span>01</span><h2>CATÁLOGO AUTOMOTRIZ</h2></div><p>Marca → modelo → generación → versión → motor → ficha técnica</p></div>
+        <div class="filter-grid">
+          <label>MARCA<select id="catBrand"><option value="">Todas las marcas</option></select></label>
+          <label>MODELO<select id="catModel" disabled><option value="">Elegí una marca</option></select></label>
+          <label>GENERACIÓN<select id="catGeneration" disabled><option value="">Elegí un modelo</option></select></label>
+          <label>VERSIÓN<select id="catVersion" disabled><option value="">Elegí una generación</option></select></label>
+        </div>
+        <div id="catalogMeta" class="subtle">Cargando índice de marcas y modelos…</div>
+        <div id="catalogResults" class="results"></div>
+        <div class="source-note">La marca y la familia de modelo pueden figurar en el índice sin que exista todavía una ficha técnica confirmada. Los motores y valores técnicos se mostrarán como validados únicamente cuando tengan fuente y mercado asociados.</div>
+      </section>
+
+      <section class="panel" id="tab-vin">
+        <div class="section-title"><div><span>02</span><h2>LECTOR DE VIN</h2></div><p>Decodificación externa + registro privado</p></div>
+        <div class="form-card">
+          <p class="body-copy">Ingresá el VIN de 17 caracteres. JARVIS consulta el decodificador vPIC de NHTSA y guarda el resultado en tu historial privado.</p>
+          <label>NÚMERO VIN<input id="vinInput" maxlength="17" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: 1HGBH41JXMN109186"></label>
+          <div class="two">
+            <label>AÑO MODELO (OPCIONAL)<input id="vinYear" type="number" min="1981" max="2026" inputmode="numeric" placeholder="Ej.: 2020"></label>
+            <button id="decodeVin" class="primary" type="button">DECODIFICAR VIN</button>
+          </div>
+          <p id="vinStatus" class="status" role="status"></p>
+        </div>
+        <div id="vinResult" class="results"></div>
+        <div class="section-subtitle"><h3>ÚLTIMOS VIN CONSULTADOS</h3><button id="vinRefresh" class="quiet" type="button">ACTUALIZAR</button></div>
+        <div id="vinHistory" class="stack"><p class="empty">Todavía no hay consultas VIN guardadas.</p></div>
+        <div class="source-note">NHTSA vPIC está orientado principalmente a vehículos destinados al mercado estadounidense. Para vehículos fabricados o vendidos en otros mercados, incluidos algunos de Argentina, puede devolver datos parciales o no reconocer el VIN. No reemplaza la documentación ni la verificación del fabricante.</div>
+      </section>
+
+      <section class="panel" id="tab-inspect">
+        <div class="section-title"><div><span>03</span><h2>MODO DE INSPECCIÓN</h2></div><p>Checklist visual y mecánico básico</p></div>
+        <div class="form-card">
+          <label>VEHÍCULO DEL GARAJE<select id="inspectionVehicle"><option value="">Seleccioná tu vehículo</option></select></label>
+          <div class="two">
+            <label>KILOMETRAJE<input id="inspectionOdometer" type="number" min="0" inputmode="numeric" placeholder="Kilómetros"></label>
+            <label>ESTADO GENERAL<select id="inspectionOverall"><option value="pending">Automático según checklist</option><option value="good">Bueno</option><option value="attention">Requiere atención</option><option value="fault">Falla detectada</option></select></label>
+          </div>
+          <div id="checklist" class="checklist"></div>
+          <label>OBSERVACIONES<input id="inspectionNotes" type="text" maxlength="1200" placeholder="Ruidos, pérdidas, desgaste, reparaciones pendientes…"></label>
+          <button id="saveInspection" class="primary full" type="button">GUARDAR INSPECCIÓN</button>
+          <p id="inspectionStatus" class="status" role="status"></p>
+        </div>
+        <div class="section-subtitle"><h3>INSPECCIONES ANTERIORES</h3><button id="inspectionRefresh" class="quiet" type="button">ACTUALIZAR</button></div>
+        <div id="inspectionHistory" class="stack"><p class="empty">Todavía no hay inspecciones guardadas.</p></div>
+        <div class="source-note">Esta es una lista de control orientativa. No certifica el estado mecánico, estructural ni legal del vehículo y no reemplaza una revisión profesional.</div>
+      </section>
+
+      <section class="panel" id="tab-compare">
+        <div class="section-title"><div><span>04</span><h2>COMPARADOR DE VERSIONES</h2></div><p>Compará motores, potencia, torque y equipamiento técnico disponible</p></div>
+        <div class="compare-selects">
+          <label>VERSIÓN A<select id="compareA"><option value="">Seleccioná una versión</option></select></label>
+          <label>VERSIÓN B<select id="compareB"><option value="">Seleccioná una versión</option></select></label>
+        </div>
+        <button id="runCompare" class="primary full" type="button">COMPARAR VERSIONES</button>
+        <p id="compareStatus" class="status" role="status"></p>
+        <div id="compareResult" class="results"></div>
+        <div class="source-note">Solo se comparan datos disponibles en el catálogo. Una celda vacía significa que no hay un dato verificado para esa versión o ese mercado; no se completa mediante estimaciones.</div>
+      </section>
+
+      <section class="panel" id="tab-garage">
+        <div class="section-title"><div><span>05</span><h2>MI GARAJE PERSONAL</h2></div><p>Tus autos, fichas e historial privado</p></div>
+        <div class="form-card">
+          <h3>AGREGAR VEHÍCULO</h3>
+          <label>VINCULAR A UN ESCANEO (OPCIONAL)<select id="garageScan"><option value="">Sin escaneo asociado</option></select></label>
+          <div class="two">
+            <label>MARCA<select id="garageBrand"><option value="">Elegir marca</option></select></label>
+            <label>MODELO<select id="garageModel" disabled><option value="">Elegí una marca</option></select></label>
+          </div>
+          <div class="two">
+            <label>NOMBRE EN TU GARAJE<input id="garageNickname" maxlength="100" placeholder="Ej.: Mi BMW"></label>
+            <label>AÑO<input id="garageYear" type="number" min="1886" max="2026" inputmode="numeric" placeholder="Año"></label>
+          </div>
+          <div class="two">
+            <label>VIN (OPCIONAL)<input id="garageVin" maxlength="17" autocapitalize="characters" placeholder="17 caracteres"></label>
+            <label>KILOMETRAJE<input id="garageOdometer" type="number" min="0" inputmode="numeric" placeholder="Kilómetros"></label>
+          </div>
+          <label>NOTAS<input id="garageNotes" maxlength="1200" placeholder="Versión, modificaciones, mantenimiento…"></label>
+          <button id="addGarageVehicle" class="primary full" type="button">GUARDAR EN MI GARAJE</button>
+          <p id="garageStatus" class="status" role="status"></p>
+        </div>
+        <div class="section-subtitle"><h3>TUS VEHÍCULOS</h3><button id="garageRefresh" class="quiet" type="button">ACTUALIZAR</button></div>
+        <div id="garageList" class="stack"><p class="empty">Todavía no agregaste vehículos.</p></div>
+      </section>
+    </main>
+
+    <footer>JARVIS CAR SCANNER <span>·</span> CATÁLOGO Y HERRAMIENTAS PERSONALES</footer>
+  </div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="library.js"></script>
+</body>
+</html>
