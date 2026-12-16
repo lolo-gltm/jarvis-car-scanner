@@ -27,6 +27,13 @@
     const model = record.openrouter_response?.model || record.openrouter_request?.model;
     if (model) meta.textContent += " · " + model;
     card.append(heading, meta);
+    const openDetail = node("button", "scan-open", "ABRIR FICHA COMPLETA");
+    openDetail.type = "button";
+    openDetail.style.cssText = "width:100%;margin-top:10px;padding:11px;border:1px solid #00ad6b;border-radius:8px;background:rgba(0,255,156,.07);color:#00ff9c;font:inherit;font-size:10px;letter-spacing:.12em;cursor:pointer";
+    openDetail.addEventListener("click", () => {
+      window.location.assign("vehicle.html?id=" + encodeURIComponent(scan.id));
+    });
+    card.append(openDetail);
 
     if (best) {
       const description = [
