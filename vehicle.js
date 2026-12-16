@@ -79,6 +79,57 @@
     addDataCell(grid, "CARROCERÍA", best?.body);
     if (!grid.children.length) grid.append(node("p", "note-panel", "JARVIS no pudo extraer datos suficientes. Probá con fotos más claras de frente, lateral y parte trasera."));
 
+
+    const catalog = data.catalog && typeof data.catalog === "object" ? data.catalog : null;
+    const catalogStatus = $("catalogStatus");
+    const catalogRoot = $("catalogMatches");
+    catalogRoot.textContent = "";
+    if (!catalog || catalog.status === "unavailable") {
+      catalogStatus.textContent = catalog?.note || "No hay consulta del catálogo disponible para este escaneo.";
+      catalogRoot.classList.add("hidden");
+    } else {
+      catalogStatus.textContent = catalog.note || "Coincidencia del catálogo JARVIS.";
+      const matches = Array.isArray(catalog.matches) ? catalog.matches : [];
+      matches.forEach(match => {
+        const matchCard = node("article", "option-card");
+        const matched = match.brand && match.model;
+        const tag = node("span", "option-tag", match.status === "technical_data_available" ? "DATOS TÉCNICOS DEL CATÁLOGO" : match.status === "generation_match" ? "GENERACIÓN COINCIDENTE" : match.status === "index_only" ? "ÍNDICE DE MODELOS · SIN FICHA TÉCNICA" : "COINCIDENCIA PARCIAL");
+        matchCard.append(tag);
+        matchCard.append(node("h3", "", matched ? [match.brand.name, match.model.name].filter(Boolean).join(" · ") : (match.candidate || "Candidato no encontrado")));
+        if (match.brand?.country) matchCard.append(node("p", "", "Marca: " + match.brand.country));
+        if (match.model?.segment) matchCard.append(node("p", "", "Segmento: " + match.model.segment));
+        (match.generations || []).slice(0, 5).forEach(generation => {
+          const generationName = [generation.code, generation.name, generation.start_year, generation.end_year].filter(Boolean).join(" · ");
+          matchCard.append(node("p", "", "Generación disponible: " + (generationName || "Sin identificar") + " · " + (generation.data_status || "index_only")));
+        });
+        (match.versions || []).slice(0, 5).forEach(version => {
+          matchCard.append(node("p", "", "VERSIÓN: " + [version.name, version.years, version.market].filter(Boolean).join(" · ")));
+          (version.engines || []).slice(0, 4).forEach(engine => {
+            const facts = [engine.name || engine.code, engine.configuration, engine.fuel, engine.displacement_cc ? engine.displacement_cc + " cc" : "", engine.power_hp ? engine.power_hp + " hp" : "", engine.torque_nm ? engine.torque_nm + " Nm" : ""].filter(Boolean);
+            if (facts.length) matchCard.append(node("p", "", "Motor documentado: " + facts.join(" · ")));
+            if (engine.source_name) matchCard.append(node("p", "option-tag", "Fuente motor: " + engine.source_name));
+            if (engine.source_url && /^https?:\/\//i.test(engine.source_url)) {
+              const link = node("a", "option-tag", "ABRIR FUENTE DEL MOTOR");
+              link.href = engine.source_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+              matchCard.append(link);
+            }
+          });
+          (version.specs || []).slice(0, 20).forEach(spec => {
+            const value = [spec.value, spec.unit, spec.market].filter(Boolean).join(" · ");
+            addDataCell(matchCard, spec.field, value);
+          });
+          (version.specs || []).filter(spec => spec.source_url && /^https?:\/\//i.test(spec.source_url)).slice(0, 5).forEach(spec => {
+            const link = node("a", "option-tag", "FUENTE: " + (spec.source_name || spec.field));
+            link.href = spec.source_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+            matchCard.append(link);
+          });
+        });
+        catalogRoot.append(matchCard);
+      });
+      if (!matches.length) catalogRoot.append(node("p", "note-panel", "No se encontró una coincidencia exacta. OpenRouter conserva la estimación visual, pero la base no inventa una ficha técnica."));
+      catalogRoot.classList.remove("hidden");
+    }
+
     const observations = Array.isArray(data.observations) ? data.observations.filter(Boolean) : [];
     $("observationsList").textContent = "";
     observations.forEach(item => $("observationsList").append(node("span", "observation-chip", item)));
