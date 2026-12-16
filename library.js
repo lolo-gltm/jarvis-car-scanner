@@ -12,7 +12,7 @@
     ["PRUEBA","Arranque en frío"],["PRUEBA","Caja y cambios"],["PRUEBA","Temperatura de funcionamiento"],["PRUEBA","Ruidos durante la marcha"]
   ];
   const norm = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-  const val = id => $(id).value.trim();
+  const val = id => $(id)?.value?.trim() || "";
   const say = (id, message, kind="") => { const n=$(id); if(!n) return; n.textContent=message||""; n.className="status "+kind; };
   const addOption = (select,value,label,disabled=false) => { const o=document.createElement("option");o.value=value;o.textContent=label;o.disabled=disabled;select.append(o); };
   const card = (title,meta="") => { const n=document.createElement("article");n.className="item-card";const h=document.createElement("h3");h.textContent=title;n.append(h);if(meta){const p=document.createElement("p");p.className="meta";p.textContent=meta;n.append(p);}return n; };
