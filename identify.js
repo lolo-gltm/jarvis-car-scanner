@@ -99,10 +99,38 @@
       const savedNote = data?.saved
         ? '<div style="margin-top:7px;color:#9dffcf">✓ Escaneo y fotos guardados en tu historial privado.</div>'
         : '<div style="margin-top:7px;color:#ffcb74">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
-      info.innerHTML = render(data?.result || {}) +
-        '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
-        savedNote;
-      if (data?.saved && typeof window.JCS_refreshHistory === 'function') window.JCS_refreshHistory();
+      if (data?.saved && data?.scan_id) {
+        info.textContent = 'Identificación lista. Abriendo la ficha completa…';
+        window.location.assign('vehicle.html?id=' + encodeURIComponent(data.scan_id));
+      } else {
+        const pending = {
+          result: data?.result || {},
+          model: data?.model || 'no informado',
+          photos: imgs,
+          saved: false,
+          created_at: new Date().toISOString()
+        };
+        let stored = false;
+        try {
+          sessionStorage.setItem('jcs_pending_vehicle', JSON.stringify(pending));
+          stored = true;
+        } catch (storageError) {
+          try {
+            pending.photos = [];
+            sessionStorage.setItem('jcs_pending_vehicle', JSON.stringify(pending));
+            stored = true;
+          } catch (_) {}
+        }
+        if (stored) {
+          info.textContent = 'Identificación lista. Abriendo la ficha temporal…';
+          window.location.assign('vehicle.html?temporary=1');
+        } else {
+          info.innerHTML = render(data?.result || {}) +
+            '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
+            savedNote +
+            '<div style="margin-top:7px;color:#ffcb74">No pude abrir la ficha temporal en este navegador. Revisá el espacio disponible e intentá nuevamente.</div>';
+        }
+      }
     } catch (e) {
       info.innerHTML = '<span style="color:#ff7a7a">' + esc(e.message || 'Error inesperado') + '</span>';
     } finally {
