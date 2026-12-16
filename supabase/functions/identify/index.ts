@@ -391,7 +391,7 @@ async function saveOfficialVehicleResearch(
       versionId = insertedVersion.id;
       savedRows++;
       savedVersions++;
-    } else if (!existingVersion.source_url) {
+    } else if (existingVersion && !existingVersion.source_url) {
       const { error: versionUpdateError } = await admin.from("versions").update({
         source_name: versionSource.title,
         source_url: versionSource.url,
@@ -791,7 +791,7 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
-    let catalog = await lookupCatalog(candidates);
+    let catalog: any = await lookupCatalog(candidates);
     let officialResearch: any = {
       status: "catalog_sufficient",
       searched: false,
