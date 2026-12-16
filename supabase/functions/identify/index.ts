@@ -419,7 +419,7 @@ async function saveOfficialVehicleResearch(
           configuration: safeText(engine?.configuration, 100) || null,
           fuel: safeText(engine?.fuel, 60) || null,
           aspiration: safeText(engine?.aspiration, 80) || null,
-          displacement_cc: safePositiveNumber(engine?.displacement_cc, 30000),
+          displacement_cc: safePositiveInteger(engine?.displacement_cc, 30000),
           cylinders: safePositiveInteger(engine?.cylinders, 24),
           power_hp: safePositiveNumber(engine?.power_hp, 3000),
           power_kw: safePositiveNumber(engine?.power_kw, 2200),
@@ -427,7 +427,11 @@ async function saveOfficialVehicleResearch(
           hybrid_type: safeText(engine?.hybrid_type, 80) || null,
           market,
           start_year: safeCatalogYear(engine?.start_year) ?? startYear,
-          end_year: safeCatalogYear(engine?.end_year) ?? endYear,
+          end_year: (() => {
+            const engineStart = safeCatalogYear(engine?.start_year) ?? startYear;
+            const engineEnd = safeCatalogYear(engine?.end_year) ?? endYear;
+            return engineStart !== null && engineEnd !== null && engineEnd < engineStart ? null : engineEnd;
+          })(),
           notes: safeText(engine?.notes, 500) || null,
           source_name: engineSource.title,
           source_url: engineSource.url,
