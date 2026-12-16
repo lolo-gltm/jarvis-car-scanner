@@ -9,6 +9,9 @@ const SHELL_FILES = [
   "./library.html",
   "./library.css",
   "./library.js",
+  "./settings.js",
+  "./identify.js",
+  "./vehicle.js",
   "./manifest.json",
   "./icon.svg",
   "./history.js"
