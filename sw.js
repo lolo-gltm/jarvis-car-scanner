@@ -1,9 +1,11 @@
 // JARVIS Car Scanner · Service Worker
-// Cachea solo el shell de la app; nunca guarda fotos, tokens ni respuestas privadas.
-const CACHE_NAME = "jcs-shell-v2";
+// Cachea únicamente archivos estáticos de la app; nunca fotos, tokens ni datos privados.
+const CACHE_NAME = "jcs-shell-v3";
 const SHELL_FILES = [
   "./",
   "./index.html",
+  "./vehicle.html",
+  "./vehicle.css",
   "./manifest.json",
   "./icon.svg",
   "./history.js"
@@ -35,23 +37,21 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
+    const shellPath = url.pathname.endsWith("/vehicle.html") ? "./vehicle.html" : "./index.html";
     event.respondWith(
       fetch(request)
         .then(response => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put("./index.html", copy));
+            caches.open(CACHE_NAME).then(cache => cache.put(shellPath, copy));
           }
           return response;
         })
-        .catch(async () => (await caches.match("./index.html")) || Response.error())
+        .catch(async () => (await caches.match(shellPath)) || (await caches.match("./index.html")) || Response.error())
     );
     return;
   }
 
-  // Para recursos de la misma app, preferir la versión más nueva y mantener
-  // una copia de último recurso. Las APIs y los recursos de otros dominios
-  // quedan fuera de este caché.
   if (/\.(?:js|css|json|svg)$/i.test(url.pathname)) {
     event.respondWith(
       fetch(request)
