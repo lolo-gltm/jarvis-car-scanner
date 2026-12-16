@@ -57,6 +57,8 @@
     selectPhoto(0);
   }
   function render(result, photos, metadata) {
+    const garageAction = $("garageAction");
+    if (garageAction) garageAction.href = scanId ? "library.html?tab=garage&from=" + encodeURIComponent(scanId) : "library.html?tab=garage";
     const data = result && typeof result === "object" ? result : {};
     const candidates = Array.isArray(data.candidates) ? data.candidates : [];
     const best = candidates[0] || null;
