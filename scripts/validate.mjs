@@ -55,7 +55,7 @@ try {
   for (const file of publicFiles) {
     const source = await readFile(file, "utf8");
     if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
-    if (/SUPABASE_SERVICE_ROLE_KEY\\s*=|KEY_ENC_SECRET\\s*=|sb_secret_[A-Za-z0-9_-]{16,}/i.test(source)) {
+    if (/SUPABASE_SERVICE_ROLE_KEY\s*=|KEY_ENC_SECRET\s*=|sb_secret_[A-Za-z0-9_-]{16,}/i.test(source)) {
       errors.push(file + ": posible secreto de servidor en el frontend");
     }
   }
