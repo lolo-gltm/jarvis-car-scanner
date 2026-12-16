@@ -372,11 +372,10 @@ async function saveOfficialVehicleResearch(
   const brand = catalogMatch?.brand;
   if (!brand?.id || !candidate?.model) return { savedRows, message: "Marca sin correspondencia segura en la enciclopedia." };
 
-  const researchedMake = normalizeCatalogName(researched?.make || candidate.make);
+  const researchedMake = researched?.make || candidate.make;
   const researchedModel = normalizeCatalogName(researched?.model || candidate.model);
-  const expectedMake = normalizeCatalogName(brand.name);
   const expectedModel = normalizeCatalogName(candidate.model);
-  if (researchedMake !== expectedMake ||
+  if (!brandMatchesMake(brand, researchedMake) ||
       !(researchedModel === expectedModel || researchedModel.includes(expectedModel) || expectedModel.includes(researchedModel))) {
     return { savedRows, message: "La búsqueda devolvió otro modelo o marca; se descartó." };
   }
@@ -893,8 +892,9 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
-    const brandDomainResolution = await resolveCandidateOfficialDomains(candidates);
+    // Catalog first: do not resolve external websites or spend search credits when JARVIS already has the needed data.
     let catalog: any = await lookupCatalog(candidates);
+    let brandDomainResolution: any[] = [];
     let officialResearch: any = {
       status: "catalog_sufficient",
       searched: false,
@@ -903,15 +903,14 @@ Deno.serve(async (req) => {
       note: "La enciclopedia ya contiene datos técnicos citados suficientes para este candidato.",
     };
     if (catalogNeedsResearch(candidates, catalog)) {
+      // Only a catalog gap triggers official-site discovery. Then refresh the catalog
+      // so a newly resolved make/domain can participate in the official web search.
+      brandDomainResolution = await resolveCandidateOfficialDomains(candidates);
+      catalog = await lookupCatalog(candidates);
       officialResearch = await runOfficialResearch(apiKey, st.model, candidates, catalog);
       if ((officialResearch.saved_rows ?? 0) > 0) {
-        const refreshed = await lookupCatalog(candidates);
-        catalog = { ...refreshed, research: officialResearch };
-      } else {
-        catalog = { ...catalog, research: officialResearch };
+        catalog = await lookupCatalog(candidates);
       }
-    } else {
-      catalog = { ...catalog, research: officialResearch };
     }
     officialResearch = { ...officialResearch, brand_domain_resolution: brandDomainResolution };
     catalog = { ...catalog, research: officialResearch };
