@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
 import { extractOfficialCitations, isAllowedOfficialUrl, normalizeCatalogName, safeCatalogYear, safePositiveInteger, safePositiveNumber, safeText } from "./catalog_research.ts";
+import { resolveWikidataOfficialWebsite } from "./brand_registry.ts";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
 const ALLOWED_ORIGIN = (Deno.env.get("APP_ALLOWED_ORIGIN") ?? DEFAULT_ALLOWED_ORIGIN).trim() || DEFAULT_ALLOWED_ORIGIN;
@@ -83,6 +84,14 @@ Formato exacto (usá "" o [] cuando un dato no se pueda determinar):
 const s = (v: unknown, n = 200) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, n).trim();
 const arr = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
 
+function brandMatchesMake(brand: any, make: unknown) {
+  const key = normalizeCatalogName(make);
+  return Boolean(key) && (
+    normalizeCatalogName(brand?.name) === key ||
+    arr(brand?.aliases, 40).some((alias: unknown) => normalizeCatalogName(alias) === key)
+  );
+}
+
 function parseModelJson(text: string) {
   const a = text.indexOf("{");
   const b = text.lastIndexOf("}");
@@ -129,7 +138,7 @@ async function lookupCatalog(candidates: any[]) {
   const matches: any[] = [];
   try {
     const { data: brands, error: brandError } = await admin
-      .from("brands").select("id,name,country,aliases,data_status,official_domains").limit(500);
+      .from("brands").select("id,name,country,aliases,data_status,official_domains,registry_slug,official_domain_source_url,official_domain_verified_at").limit(1000);
     if (brandError) throw brandError;
 
     for (const candidate of candidates.slice(0, 3)) {
@@ -156,7 +165,7 @@ async function lookupCatalog(candidates: any[]) {
         matches.push({
           candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
           status: "brand_only",
-          brand: { id: brand.id, name: brand.name, country: brand.country, official_domains: brand.official_domains ?? [] },
+          brand: { id: brand.id, name: brand.name, country: brand.country, aliases: brand.aliases ?? [], official_domains: brand.official_domains ?? [], official_domain_source_url: brand.official_domain_source_url ?? null, official_domain_verified_at: brand.official_domain_verified_at ?? null },
           note: "La marca existe, pero el modelo todavía no coincide con una entrada del catálogo."
         });
         continue;
@@ -172,7 +181,7 @@ async function lookupCatalog(candidates: any[]) {
       const match: any = {
         candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
         status: exactGeneration ? "generation_match" : ((generations?.length ?? 0) ? "generation_options" : "index_only"),
-        brand: { id: brand.id, name: brand.name, country: brand.country, official_domains: brand.official_domains ?? [] },
+        brand: { id: brand.id, name: brand.name, country: brand.country, aliases: brand.aliases ?? [], official_domains: brand.official_domains ?? [], official_domain_source_url: brand.official_domain_source_url ?? null, official_domain_verified_at: brand.official_domain_verified_at ?? null },
         model: { id: model.id, name: model.name, segment: model.segment, data_status: model.data_status, source_name: model.source_name, source_url: model.source_url },
         generations: (generations ?? []).slice(0, 8).map((item: any) => ({
           id: item.id, code: item.code, name: item.name,
@@ -241,13 +250,102 @@ async function lookupCatalog(candidates: any[]) {
   }
 }
 
+
+async function resolveCandidateOfficialDomains(candidates: any[]) {
+  const resolutions: any[] = [];
+  let brands: any[] = [];
+  try {
+    const { data, error } = await admin
+      .from("brands")
+      .select("id,name,country,aliases,official_domains,registry_slug")
+      .limit(1000);
+    if (error) throw error;
+    brands = data ?? [];
+  } catch (error) {
+    console.error("brand registry lookup failed:", (error as Error).message);
+    return candidates.slice(0, 2).map((candidate: any) => ({
+      make: candidate.make,
+      status: "registry_unavailable",
+    }));
+  }
+
+  for (const candidate of candidates.slice(0, 2)) {
+    const make = safeText(candidate?.make, 100);
+    if (!make) continue;
+    const existing = brands.find((brand: any) => brandMatchesMake(brand, make));
+    if (existing?.official_domains?.length) {
+      resolutions.push({
+        make,
+        status: "official_domain_already_registered",
+        domains: existing.official_domains,
+        source_url: existing.official_domain_source_url ?? null,
+      });
+      continue;
+    }
+
+    try {
+      const resolved = await resolveWikidataOfficialWebsite(make, Boolean(existing?.registry_slug));
+      if (!resolved) {
+        resolutions.push({
+          make,
+          status: existing ? "official_domain_not_verified" : "brand_not_resolved",
+          source: "Wikidata P856 official website lookup",
+        });
+        continue;
+      }
+
+      const now = new Date().toISOString();
+      const updateValues = {
+        official_domains: [resolved.domain],
+        official_domain_source_url: resolved.source_url,
+        official_domain_verified_at: now,
+      };
+      if (existing?.id) {
+        const { error } = await admin.from("brands").update(updateValues).eq("id", existing.id);
+        if (error) throw error;
+      } else {
+        const { data: inserted, error } = await admin.from("brands").insert({
+          name: make,
+          country: null,
+          aliases: [],
+          data_status: "index_only",
+          source_name: "Wikidata · official website property P856",
+          source_url: resolved.source_url,
+          ...updateValues,
+        }).select("id").single();
+        if (error) throw error;
+        brands.push({
+          id: inserted.id,
+          name: make,
+          aliases: [],
+          official_domains: [resolved.domain],
+          registry_slug: null,
+          official_domain_source_url: resolved.source_url,
+        });
+      }
+      resolutions.push({
+        make,
+        status: "official_domain_resolved",
+        domain: resolved.domain,
+        resolution: resolved.resolution,
+        wikidata_qid: resolved.wikidata_qid,
+        source_url: resolved.source_url,
+      });
+    } catch (error) {
+      console.error("official brand-domain resolution failed:", make, (error as Error).message);
+      resolutions.push({ make, status: "resolution_failed" });
+    }
+  }
+  return resolutions;
+}
+
 function catalogNeedsResearch(candidates: any[], catalog: any) {
   const candidate = candidates[0];
   if (!candidate?.make || !candidate?.model) return false;
   const keyMake = normalizeCatalogName(candidate.make);
   const keyModel = normalizeCatalogName(candidate.model);
   const match = (catalog?.matches ?? []).find((item: any) =>
-    item.brand && normalizeCatalogName(item.brand.name) === keyMake &&
+    item.brand && brandMatchesMake(item.brand, candidate.make) &&
     (!item.model || normalizeCatalogName(item.model.name) === keyModel)
   );
   if (!match) return true;
@@ -505,7 +603,7 @@ async function runOfficialResearch(apiKey: string, model: string, candidates: an
     const makeKey = normalizeCatalogName(candidate.make);
     const modelKey = normalizeCatalogName(candidate.model);
     const match = (catalog?.matches ?? []).find((item: any) =>
-      item.brand && normalizeCatalogName(item.brand.name) === makeKey &&
+      item.brand && brandMatchesMake(item.brand, candidate.make) &&
       (!item.model || normalizeCatalogName(item.model.name) === modelKey)
     );
     return { candidate, match, domains: arr(match?.brand?.official_domains, 8).map((value) => safeText(value, 100)).filter(Boolean) };
@@ -515,12 +613,16 @@ async function runOfficialResearch(apiKey: string, model: string, candidates: an
   );
   const allowedDomains = [...new Set(searchable.flatMap((target: any) => target.domains))].slice(0, 16);
   if (!searchable.length || !allowedDomains.length) {
+    const knownBrandWithoutDomain = researchTargets.some((target: any) => Boolean(target.match?.brand));
     return {
-      status: "brand_not_indexed",
+      status: knownBrandWithoutDomain ? "official_domain_unresolved" : "brand_not_indexed",
       searched: false,
       sources: [],
       saved_rows: 0,
-      note: "No existe todavía un dominio oficial validado para esta marca en la enciclopedia JARVIS.",
+      domain_resolution_needed: true,
+      note: knownBrandWithoutDomain
+        ? "La marca está en el registro, pero no se pudo verificar su web oficial. JARVIS evita consultar foros, concesionarios o dominios no confirmados."
+        : "La marca todavía no aparece en el registro de automóviles y no se encontró una web oficial verificable.",
     };
   }
 
@@ -791,6 +893,7 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
+    const brandDomainResolution = await resolveCandidateOfficialDomains(candidates);
     let catalog: any = await lookupCatalog(candidates);
     let officialResearch: any = {
       status: "catalog_sufficient",
@@ -810,6 +913,8 @@ Deno.serve(async (req) => {
     } else {
       catalog = { ...catalog, research: officialResearch };
     }
+    officialResearch = { ...officialResearch, brand_domain_resolution: brandDomainResolution };
+    catalog = { ...catalog, research: officialResearch };
     const identification = {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
@@ -874,6 +979,7 @@ Deno.serve(async (req) => {
           model: st.model,
           server_tool: officialResearch.searched ? "openrouter:web_search" : null,
           searched_domains: officialResearch.searched_domains ?? [],
+          brand_domain_resolution: officialResearch.brand_domain_resolution ?? [],
           status: officialResearch.status,
           sources: officialResearch.sources ?? [],
           saved_rows: officialResearch.saved_rows ?? 0,
