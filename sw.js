@@ -1,11 +1,14 @@
 // JARVIS Car Scanner · Service Worker
 // Cachea únicamente archivos estáticos de la app; nunca fotos, tokens ni datos privados.
-const CACHE_NAME = "jcs-shell-v3";
+const CACHE_NAME = "jcs-shell-v4";
 const SHELL_FILES = [
   "./",
   "./index.html",
   "./vehicle.html",
   "./vehicle.css",
+  "./library.html",
+  "./library.css",
+  "./library.js",
   "./manifest.json",
   "./icon.svg",
   "./history.js"
@@ -37,7 +40,8 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === "navigate") {
-    const shellPath = url.pathname.endsWith("/vehicle.html") ? "./vehicle.html" : "./index.html";
+    const shellPath = url.pathname.endsWith("/library.html") ? "./library.html" :
+      url.pathname.endsWith("/vehicle.html") ? "./vehicle.html" : "./index.html";
     event.respondWith(
       fetch(request)
         .then(response => {
