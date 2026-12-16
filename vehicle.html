@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030806">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="vehicle.css">
+<title>Ficha del vehículo · JARVIS</title>
+</head>
+<body>
+<div class="page-shell" id="vehicleApp">
+  <header class="detail-header">
+    <a class="back-link" href="./index.html" aria-label="Volver al escáner">← ESCÁNER</a>
+    <div class="brand-mark"><span class="brand-dot"></span> J.A.R.V.I.S <span class="brand-muted">/ VEHICLE INTELLIGENCE</span></div>
+    <button id="shareButton" class="share-button" type="button">COMPARTIR</button>
+  </header>
+
+  <main>
+    <section id="statePanel" class="state-panel">
+      <div class="loader-ring"></div>
+      <h1>PREPARANDO FICHA</h1>
+      <p id="stateMessage">Consultando tu escaneo privado…</p>
+      <a class="back-link state-back" href="./index.html">VOLVER AL ESCÁNER</a>
+    </section>
+
+    <div id="vehicleContent" class="hidden">
+      <section class="vehicle-hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="live-dot"></span> INFORME DE IDENTIFICACIÓN</div>
+          <p id="vehicleMake" class="make-label">JARVIS SCAN</p>
+          <h1 id="vehicleTitle">Vehículo</h1>
+          <p id="vehicleMeta" class="vehicle-meta"></p>
+          <div class="hero-pills">
+            <span id="confidenceBadge" class="confidence-badge">CONFIANZA —</span>
+            <span id="trimBadge" class="subtle-badge">VERSIÓN POR CONFIRMAR</span>
+          </div>
+          <div class="confidence-track"><span id="confidenceBar"></span></div>
+          <p class="confidence-caption">La confianza refleja la estimación visual de JARVIS, no una verificación de fábrica.</p>
+        </div>
+        <div class="hero-orbit" aria-hidden="true"><div class="orbit-ring"></div><div class="orbit-core">J</div></div>
+      </section>
+
+      <section id="gallerySection" class="detail-section">
+        <div class="section-heading"><div><span class="section-index">01</span><h2>IMÁGENES DEL ESCANEO</h2></div><span id="photoCount" class="section-note"></span></div>
+        <div class="gallery-layout">
+          <button id="photoStage" class="photo-stage" type="button" aria-label="Ampliar fotografía">
+            <img id="heroPhoto" alt="Fotografía principal del vehículo" />
+            <span class="zoom-hint">TOCÁ PARA AMPLIAR ↗</span>
+          </button>
+          <div id="photoThumbs" class="photo-thumbs"></div>
+        </div>
+      </section>
+
+      <section class="detail-section">
+        <div class="section-heading"><div><span class="section-index">02</span><h2>FICHA DEL MODELO</h2></div><span class="section-note">DATOS ESTIMADOS</span></div>
+        <div id="overviewGrid" class="data-grid"></div>
+      </section>
+
+      <section id="observationsSection" class="detail-section">
+        <div class="section-heading"><div><span class="section-index">03</span><h2>QUÉ DETECTÓ JARVIS</h2></div></div>
+        <div id="observationsList" class="chip-list"></div>
+        <div id="visualCues" class="cue-panel hidden"><h3>INDICIOS VISUALES</h3><ul id="visualCueList"></ul></div>
+      </section>
+
+      <section id="trimSection" class="detail-section hidden">
+        <div class="section-heading"><div><span class="section-index">04</span><h2>VERSIONES POSIBLES</h2></div></div>
+        <div id="trimList" class="option-grid"></div>
+      </section>
+
+      <section id="engineSection" class="detail-section hidden">
+        <div class="section-heading"><div><span class="section-index">05</span><h2>MOTORIZACIONES</h2></div><span class="section-note">OPCIONES COMPATIBLES</span></div>
+        <div id="engineList" class="option-grid"></div>
+      </section>
+
+      <section id="marketSection" class="detail-section hidden">
+        <div class="section-heading"><div><span class="section-index">06</span><h2>DATOS POR MERCADO</h2></div></div>
+        <div id="marketNote" class="note-panel"></div>
+      </section>
+
+      <section id="uncertaintySection" class="detail-section hidden">
+        <div class="section-heading"><div><span class="section-index">07</span><h2>QUÉ FALTA CONFIRMAR</h2></div></div>
+        <div id="uncertaintyNote" class="note-panel warning-panel"></div>
+        <div id="askFor" class="ask-panel hidden"><span class="ask-label">SIGUIENTE PASO RECOMENDADO</span><p id="askForText"></p></div>
+      </section>
+
+      <section id="alternativesSection" class="detail-section hidden">
+        <div class="section-heading"><div><span class="section-index">08</span><h2>OTRAS IDENTIFICACIONES</h2></div><span class="section-note">MENOR PROBABILIDAD</span></div>
+        <div id="alternativesList" class="option-grid"></div>
+      </section>
+
+      <section class="record-footer">
+        <div><span class="section-index">REGISTRO JARVIS</span><p id="recordMeta">Escaneo</p></div>
+        <span id="recordStatus" class="record-status"></span>
+      </section>
+
+      <p class="disclaimer">La marca, el modelo y la generación son estimaciones visuales. La versión exacta, el motor, la potencia y el equipamiento deben confirmarse mediante VIN, documentación del vehículo o una fuente técnica fiable. No uses esta ficha como sustituto de una inspección mecánica.</p>
+      <div class="bottom-actions"><a class="primary-action" href="./index.html">ESCANEAR OTRO VEHÍCULO</a><button id="shareBottom" class="secondary-action" type="button">COMPARTIR FICHA</button></div>
+    </div>
+  </main>
+  <footer class="page-footer">LOLO PRODUCTION <span>·</span> JARVIS CAR SCANNER</footer>
+</div>
+
+<div id="photoViewer" class="photo-viewer hidden" role="dialog" aria-modal="true" aria-label="Fotografía ampliada">
+  <button id="photoViewerClose" class="viewer-close" type="button" aria-label="Cerrar">×</button>
+  <img id="viewerImage" alt="Vista ampliada del vehículo">
+  <span id="viewerCaption"></span>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="vehicle.js"></script>
+</body>
+</html>
