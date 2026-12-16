@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const jsFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "sw.js"];
+const jsFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "sw.js"];
 const errors = [];
 
 for (const file of jsFiles) {
@@ -52,6 +52,16 @@ try {
 }
 
 try {
+  const html = await validateHtml("library.html", ["catalogResults", "catBrand", "catModel", "catGeneration", "catVersion", "vinInput", "decodeVin", "inspectionVehicle", "checklist", "compareA", "compareB", "garageList"]);
+  for (const required of ["library.css", "library.js", "config.js"]) {
+    if (!html.includes(required)) errors.push("library.html: falta referencia a " + required);
+  }
+  console.log("OK HTML: library.html");
+} catch (error) {
+  errors.push("library.html: " + error.message);
+}
+
+try {
   const manifest = JSON.parse(await readFile("manifest.json", "utf8"));
   if (!manifest.name || !manifest.start_url || manifest.display !== "standalone") {
     errors.push("manifest.json: faltan campos mínimos de PWA");
@@ -63,7 +73,7 @@ try {
 }
 
 try {
-  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "index.html", "vehicle.html"];
+  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "index.html", "vehicle.html", "library.html"];
   for (const file of publicFiles) {
     const source = await readFile(file, "utf8");
     if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
