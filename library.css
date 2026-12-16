@@ -31,3 +31,5 @@ footer{border-top:1px solid var(--line);padding:20px 4px 25px;text-align:center;
 @media(max-width:560px){.header{height:58px}.tabs{top:58px}.brand small{display:none}.filter-grid{grid-template-columns:1fr 1fr}.section-title{display:block}.section-title>p{max-width:none;text-align:left;margin:8px 0 0}.two{grid-template-columns:1fr 1fr}.check-row{grid-template-columns:minmax(0,1fr) 120px}.account{font-size:8px}}
 @media(max-width:380px){.brand{font-size:9px}.back{font-size:8px;padding:8px}.tabs{gap:4px}.tab{padding:9px 10px;font-size:8px}.two{grid-template-columns:1fr}.filter-grid{grid-template-columns:1fr}.section-title h2{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+.garage-photo{display:block;width:100%;max-height:190px;object-fit:cover;border-radius:8px;border:1px solid var(--line);margin:0 0 10px}
