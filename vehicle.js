@@ -91,6 +91,36 @@
       catalogRoot.classList.add("hidden");
     } else {
       catalogStatus.textContent = catalog.note || "Coincidencia del catálogo JARVIS.";
+      const research = catalog.research && typeof catalog.research === "object" ? catalog.research : null;
+      if (research) {
+        const labels = {
+          saved: "BÚSQUEDA OFICIAL · DATOS INCORPORADOS A LA ENCICLOPEDIA",
+          catalog_sufficient: "ENCICLOPEDIA SUFICIENTE · NO HIZO FALTA BUSCAR",
+          official_sources_found_no_verified_data: "FUENTES OFICIALES CONSULTADAS · DATOS INSUFICIENTES",
+          official_sources_found_no_structured_data: "FUENTES OFICIALES CONSULTADAS · SIN FICHA ESTRUCTURADA",
+          no_official_results: "SIN RESULTADOS OFICIALES CONFIRMABLES",
+          brand_not_indexed: "MARCA SIN DOMINIO OFICIAL REGISTRADO",
+          search_failed: "NO SE PUDO COMPLETAR LA BÚSQUEDA OFICIAL",
+        };
+        const researchCard = node("article", "option-card");
+        researchCard.append(node("span", "option-tag", labels[research.status] || "ESTADO DE INVESTIGACIÓN OFICIAL"));
+        if (research.note) researchCard.append(node("p", "", research.note));
+        if (Number(research.saved_rows) > 0) {
+          researchCard.append(node("p", "option-tag", research.saved_rows + " registro(s) técnico(s) agregado(s) a Supabase"));
+        }
+        const sources = Array.isArray(research.sources) ? research.sources : [];
+        sources.filter(source => typeof source?.url === "string" && /^https:\/\//i.test(source.url)).slice(0, 8).forEach(source => {
+          const link = node("a", "option-tag", "FUENTE OFICIAL: " + (source.title || new URL(source.url).hostname));
+          link.href = source.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          researchCard.append(link);
+        });
+        if (research.search_failed || research.status === "search_failed") {
+          researchCard.append(node("p", "", "La identificación visual sigue disponible; la enciclopedia conserva los campos que aún no tienen respaldo."));
+        }
+        catalogRoot.append(researchCard);
+      }
       const matches = Array.isArray(catalog.matches) ? catalog.matches : [];
       matches.forEach(match => {
         const matchCard = node("article", "option-card");
@@ -103,9 +133,21 @@
         (match.generations || []).slice(0, 5).forEach(generation => {
           const generationName = [generation.code, generation.name, generation.start_year, generation.end_year].filter(Boolean).join(" · ");
           matchCard.append(node("p", "", "Generación disponible: " + (generationName || "Sin identificar") + " · " + (generation.data_status || "index_only")));
+          if (generation.source_name) matchCard.append(node("p", "option-tag", "Fuente de generación: " + generation.source_name));
+          if (generation.source_url && /^https:\/\//i.test(generation.source_url)) {
+            const generationLink = node("a", "option-tag", "ABRIR FUENTE DE GENERACIÓN");
+            generationLink.href = generation.source_url; generationLink.target = "_blank"; generationLink.rel = "noopener noreferrer";
+            matchCard.append(generationLink);
+          }
         });
         (match.versions || []).slice(0, 5).forEach(version => {
           matchCard.append(node("p", "", "VERSIÓN: " + [version.name, version.years, version.market].filter(Boolean).join(" · ")));
+          if (version.source_name) matchCard.append(node("p", "option-tag", "Fuente de versión: " + version.source_name));
+          if (version.source_url && /^https:\/\//i.test(version.source_url)) {
+            const versionLink = node("a", "option-tag", "ABRIR FUENTE DE VERSIÓN");
+            versionLink.href = version.source_url; versionLink.target = "_blank"; versionLink.rel = "noopener noreferrer";
+            matchCard.append(versionLink);
+          }
           (version.engines || []).slice(0, 4).forEach(engine => {
             const facts = [engine.name || engine.code, engine.configuration, engine.fuel, engine.displacement_cc ? engine.displacement_cc + " cc" : "", engine.power_hp ? engine.power_hp + " hp" : "", engine.torque_nm ? engine.torque_nm + " Nm" : ""].filter(Boolean);
             if (facts.length) matchCard.append(node("p", "", "Motor documentado: " + facts.join(" · ")));
