@@ -9,7 +9,7 @@ Escáner de automóviles para Android/Chrome, con detector de vehículos en cám
 - El reconocimiento devuelve candidatos probables, observaciones visuales, confianza, versiones y motores posibles; no confirma motorización ni versión exacta solo por imagen.
 - Las claves de OpenRouter se guardan cifradas en Supabase y no se exponen en el navegador.
 - Cada identificación correcta guarda las fotos originales enviadas al modelo, el prompt de sistema/usuario, la respuesta, el modelo y el uso informado por OpenRouter en el historial privado de la cuenta.
-- Las Edge Functions `settings`, `identify`, `chat`, `catalog` y `vin` viven en Supabase.
+- Las Edge Functions `settings` e `identify` gestionan la cuenta/OpenRouter y el escáner visual; `decode-vin` consulta el decodificador NHTSA con sesión autenticada.
 
 ## Archivos de la aplicación
 
@@ -18,10 +18,28 @@ Escáner de automóviles para Android/Chrome, con detector de vehículos en cám
 - `identify.js`: envío de capturas y navegación automática a la ficha del vehículo.
 - `vehicle.html`, `vehicle.css`, `vehicle.js`: ficha detallada con galería ampliable, datos identificados, motores posibles, observaciones y candidatos alternativos.
 - `history.js`: historial privado, fotos temporales firmadas y detalle de la solicitud/respuesta de OpenRouter.
+- `library.html`, `library.css`, `library.js`: catálogo, lector VIN, comparador, modo de inspección y garaje personal.
+- `supabase/functions/decode-vin/index.ts`: lector VIN autenticado con NHTSA vPIC; los resultados quedan en `scans` como registros privados.
 - `supabase/functions/identify/`: código versionado de la función de reconocimiento y pruebas unitarias.
 - `config.js`: URL Supabase y clave pública/anon exclusivamente.
 - `sw.js`: caché del shell para abrir la interfaz sin conexión.
 - `manifest.json` e `icon.svg`: instalación como PWA.
+
+
+## Catálogo técnico, VIN y herramientas
+
+El catálogo relaciona marcas, modelos, generaciones, versiones y motores. Las tablas técnicas guardan mercado, fuente y fecha de verificación para no mezclar una estimación visual de OpenRouter con una especificación confirmada. El índice inicial de marcas/modelos es orientativo: sus filas se marcan como `index_only` y no afirman que exista una ficha técnica verificada.
+
+Módulos disponibles en `library.html`:
+- Catálogo de marcas/modelos y, cuando estén documentados, generaciones, versiones, motores y especificaciones.
+- Lector VIN con la función autenticada `decode-vin`, que consulta NHTSA vPIC y guarda cada consulta en el historial privado `scans`.
+- Comparador de versiones que solo muestra valores técnicos presentes en el catálogo.
+- Garaje personal por usuario, enlazable a un escaneo previo.
+- Inspección con checklist visual/mecánico orientativo e historial privado.
+
+NHTSA vPIC tiene una cobertura centrada en vehículos destinados al mercado de Estados Unidos. Para VIN de otros mercados puede entregar información incompleta o no encontrar datos. Los resultados se deben contrastar con documentación del fabricante.
+
+La función `identify` consulta el catálogo después de recibir la respuesta de OpenRouter. La ficha muestra ambas partes por separado: la hipótesis visual y las coincidencias disponibles en el catálogo. No se generan datos de motor, potencia o torque cuando no existe una fuente técnica registrada.
 
 ## Configuración de Supabase
 
