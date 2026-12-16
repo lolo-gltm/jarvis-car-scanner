@@ -96,8 +96,13 @@
         throw new Error(ERR[m] || m);
       }
       if (data && data.error) throw new Error(ERR[data.error] || data.error);
+      const savedNote = data?.saved
+        ? '<div style="margin-top:7px;color:#9dffcf">✓ Escaneo y fotos guardados en tu historial privado.</div>'
+        : '<div style="margin-top:7px;color:#ffcb74">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
       info.innerHTML = render(data?.result || {}) +
-        '<div style="margin-top:4px;opacity:.55;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>';
+        '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
+        savedNote;
+      if (data?.saved && typeof window.JCS_refreshHistory === 'function') window.JCS_refreshHistory();
     } catch (e) {
       info.innerHTML = '<span style="color:#ff7a7a">' + esc(e.message || 'Error inesperado') + '</span>';
     } finally {
