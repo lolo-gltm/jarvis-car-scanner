@@ -142,15 +142,20 @@
         [["pending","Sin revisar"],["good","Correcto"],["attention","Observar"],["fault","Falla"]].forEach(([v,t])=>addOption(sel,v,t));row.append(text,sel);g.append(row);});root.append(g);});
   }
   async function loadGarage() {
-    const {data,error}=await state.sb.from("garage_vehicles").select("id,nickname,vin,model_year,odometer_km,notes,created_at,scan_id,brands(name),models(name),generations(name),versions(name)").order("created_at",{ascending:false}).limit(100);
-    if(error)throw error;state.garage=data||[];
+    const {data,error}=await state.sb.from("garage_vehicles").select("id,nickname,vin,model_year,odometer_km,notes,created_at,scan_id,primary_photo_path,brands(name),models(name),generations(name),versions(name)").order("created_at",{ascending:false}).limit(100);
+    if(error)throw error;
+    state.garage=await Promise.all((data||[]).map(async vehicle=>{
+      if(!vehicle.primary_photo_path)return vehicle;
+      const {data:signed,error:signError}=await state.sb.storage.from("scan-photos").createSignedUrl(vehicle.primary_photo_path,3600);
+      return {...vehicle,photo_url:!signError?signed?.signedUrl||null:null};
+    }));
     const ins=$("inspectionVehicle");const prev=ins.value;ins.replaceChildren();addOption(ins,"","Seleccioná tu vehículo");state.garage.forEach(v=>addOption(ins,v.id,[v.nickname,[v.brands?.name,v.models?.name,v.model_year].filter(Boolean).join(" ")].filter(Boolean).join(" · ")));if(state.garage.some(v=>v.id===prev))ins.value=prev;
     renderGarageList();
   }
   function renderGarageList() {
     const root=$("garageList");root.replaceChildren();
     if(!state.garage.length){const p=document.createElement("p");p.className="empty";p.textContent="Tu garaje está vacío. Agregá un vehículo o vinculá uno de tus escaneos.";root.append(p);return;}
-    state.garage.forEach(v=>{const c=card(v.nickname,[v.brands?.name,v.models?.name,v.generations?.name,v.versions?.name,v.model_year].filter(Boolean).join(" · ")||"Vehículo agregado");if(v.vin)line(c,"VIN",v.vin);if(v.odometer_km!==null)line(c,"Kilometraje",v.odometer_km+" km");if(v.notes){const p=document.createElement("p");p.textContent=v.notes;c.append(p);}
+    state.garage.forEach(v=>{const c=card(v.nickname,[v.brands?.name,v.models?.name,v.generations?.name,v.versions?.name,v.model_year].filter(Boolean).join(" · ")||"Vehículo agregado");if(v.photo_url){const image=document.createElement("img");image.className="garage-photo";image.src=v.photo_url;image.alt="Foto guardada de "+v.nickname;image.loading="lazy";c.prepend(image);}if(v.vin)line(c,"VIN",v.vin);if(v.odometer_km!==null)line(c,"Kilometraje",v.odometer_km+" km");if(v.notes){const p=document.createElement("p");p.textContent=v.notes;c.append(p);}
       const actions=document.createElement("div");actions.className="actions";const ins=document.createElement("button");ins.textContent="INSPECCIONAR";ins.type="button";ins.addEventListener("click",()=>{activeTab("inspect");$("inspectionVehicle").value=v.id;});
       const del=document.createElement("button");del.textContent="ELIMINAR";del.type="button";del.className="danger";del.addEventListener("click",()=>deleteGarage(v.id));actions.append(ins,del);c.append(actions);root.append(c);});
   }
@@ -176,7 +181,7 @@
     else{const identification=result.identification||result;const best=identification.candidates?.[0]||{};make=best.make||"";model=best.model||"";year=Number(best.year_estimate)||null;generation=best.generation||"";}
     const brand=findBrandName(make);if(brand){$("garageBrand").value=String(brand.id);fillGarageModel(brand.id,model);}
     $("garageNickname").value=[make,model].filter(Boolean).join(" ")||scan.title||"Mi vehículo";
-    if(year&&year>1885&&year<2027)$("garageYear").value=year;
+    if(year&&year>1885&&year<2028)$("garageYear").value=year;
     if(vin)$("garageVin").value=vin;
     const note=generation?"Generación estimada por escaneo: "+generation+". Confirmar mediante VIN/documentación.":"";
     if(note)$("garageNotes").value=note;
@@ -220,6 +225,15 @@
     if(data.source_url){const a=document.createElement("a");a.href=data.source_url;a.target="_blank";a.rel="noopener noreferrer";a.className="pill";a.textContent="FUENTE NHTSA";c.append(a);}
     root.append(c);
   }
+  async function loadSelectedVin() {
+    const selectedId=new URLSearchParams(location.search).get("scan");
+    if(!selectedId||!state.session)return;
+    const {data,error}=await state.sb.from("scans").select("id,vin,result,kind").eq("id",selectedId).eq("kind","vin").maybeSingle();
+    if(error)throw error;
+    if(!data)throw new Error("No encontré esta consulta VIN en tu historial privado.");
+    renderVin(data.result||{});
+    say("vinStatus","Consulta VIN recuperada desde el historial privado.","ok");
+  }
   async function decodeVin() {
     if(!state.session){say("vinStatus","Iniciá sesión desde Configuración para usar el lector privado.","error");return;}
     const vin=cleanVin(val("vinInput"));if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)){say("vinStatus","El VIN debe contener 17 caracteres y no puede incluir I, O ni Q.","error");return;}
@@ -233,7 +247,7 @@
     const root=$("vinHistory");root.replaceChildren();
     const {data,error}=await state.sb.from("scans").select("id,created_at,title,vin,result").eq("kind","vin").order("created_at",{ascending:false}).limit(10);
     if(error)throw error;if(!data?.length){const p=document.createElement("p");p.className="empty";p.textContent="Todavía no hay consultas VIN guardadas.";root.append(p);return;}
-    data.forEach(s=>{const d=s.result?.decoded||{};const c=card([d.make,d.model].filter(Boolean).join(" ")||s.title||"Consulta VIN",new Date(s.created_at).toLocaleString("es-AR")+" · "+(s.vin||"VIN"));const btn=document.createElement("button");btn.type="button";btn.textContent="VER RESULTADO";btn.addEventListener("click",()=>renderVin(s.result||{}));c.append(btn);root.append(c);});
+    data.forEach(s=>{const d=s.result?.decoded||{};const c=card([d.make,d.model].filter(Boolean).join(" ")||s.title||"Consulta VIN",new Date(s.created_at).toLocaleString("es-AR")+" · "+(s.vin||"VIN"));const btn=document.createElement("button");btn.type="button";btn.textContent="VER RESULTADO";btn.addEventListener("click",()=>{renderVin(s.result||{});say("vinStatus","Mostrando la consulta guardada en tu historial.","ok");});c.append(btn);root.append(c);});
   }
   function bindEvents() {
     document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>activeTab(b.dataset.tab)));
@@ -260,6 +274,7 @@
       await loadCatalog();
       if(state.session){
         await Promise.all([loadScans(),loadGarage(),loadInspectionHistory(),loadVinHistory()]);
+        await loadSelectedVin();
       }else{
         ["decodeVin","addGarageVehicle","saveInspection","garageRefresh","vinRefresh","inspectionRefresh"].forEach(id=>$(id).disabled=true);
       }
