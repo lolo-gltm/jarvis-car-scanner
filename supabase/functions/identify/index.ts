@@ -284,7 +284,7 @@ async function resolveCandidateOfficialDomains(candidates: any[]) {
     }
 
     try {
-      const resolved = await resolveWikidataOfficialWebsite(make, Boolean(existing?.registry_slug));
+      const resolved = await resolveWikidataOfficialWebsite(make);
       if (!resolved) {
         resolutions.push({
           make,
