@@ -2,6 +2,7 @@
 // Recibe 1 a 4 fotos del mismo vehículo, descifra la clave del usuario en el servidor y consulta el modelo con visión.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
+import { extractOfficialCitations, isAllowedOfficialUrl, normalizeCatalogName, safeCatalogYear, safePositiveNumber, safeText } from "./catalog_research.ts";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
 const ALLOWED_ORIGIN = (Deno.env.get("APP_ALLOWED_ORIGIN") ?? DEFAULT_ALLOWED_ORIGIN).trim() || DEFAULT_ALLOWED_ORIGIN;
@@ -94,16 +95,41 @@ function parseModelJson(text: string) {
 }
 
 
-function normalizeCatalogName(value: unknown) {
-  return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]/g, "");
+
+function normalizeUrl(value: string) {
+  try {
+    const url = new URL(value);
+    url.hash = "";
+    return url.toString().replace(/\/$/, "").toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+function citedOfficialSource(value: unknown, citations: Array<{title:string;url:string}>, allowedDomains: string[]) {
+  const raw = safeText(value, 2048);
+  if (!raw || !isAllowedOfficialUrl(raw, allowedDomains)) return null;
+  const normalized = normalizeUrl(raw);
+  return citations.find((citation) => normalizeUrl(citation.url) === normalized) ?? null;
+}
+
+function findGeneration(generations: any[], requested: unknown) {
+  const key = normalizeCatalogName(requested);
+  if (!key) return null;
+  return generations.find((item: any) => {
+    const codes = String(item.code ?? "").split(/[\\/,\\s]+/)
+      .map((value: string) => normalizeCatalogName(value)).filter((value: string) => value.length >= 3);
+    const name = normalizeCatalogName(item.name);
+    return codes.some((code: string) => key.includes(code) || code.includes(key)) ||
+      Boolean(name && (name === key || name.includes(key) || key.includes(name)));
+  }) ?? null;
 }
 
 async function lookupCatalog(candidates: any[]) {
   const matches: any[] = [];
   try {
     const { data: brands, error: brandError } = await admin
-      .from("brands").select("id,name,country,aliases,data_status").limit(500);
+      .from("brands").select("id,name,country,aliases,data_status,official_domains").limit(500);
     if (brandError) throw brandError;
 
     for (const candidate of candidates.slice(0, 3)) {
@@ -119,7 +145,7 @@ async function lookupCatalog(candidates: any[]) {
       }
 
       const { data: models, error: modelError } = await admin
-        .from("models").select("id,name,segment,aliases,data_status")
+        .from("models").select("id,name,segment,aliases,data_status,source_name,source_url")
         .eq("brand_id", brand.id).limit(500);
       if (modelError) throw modelError;
       const model = (models ?? []).find((item: any) =>
@@ -130,8 +156,8 @@ async function lookupCatalog(candidates: any[]) {
         matches.push({
           candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
           status: "brand_only",
-          brand: { id: brand.id, name: brand.name, country: brand.country },
-          note: "La marca existe, pero la familia de modelo no coincide exactamente con el índice."
+          brand: { id: brand.id, name: brand.name, country: brand.country, official_domains: brand.official_domains ?? [] },
+          note: "La marca existe, pero el modelo todavía no coincide con una entrada del catálogo."
         });
         continue;
       }
@@ -141,21 +167,14 @@ async function lookupCatalog(candidates: any[]) {
         .select("id,code,name,start_year,end_year,body_styles,data_status,source_name,source_url")
         .eq("model_id", model.id).order("start_year", { ascending: true }).limit(30);
       if (generationError) throw generationError;
-      const generationKey = normalizeCatalogName(candidate.generation);
-      const exactGeneration = (generations ?? []).find((item: any) => {
-        if (!generationKey) return false;
-        const factoryCodes = String(item.code ?? "").split(/[\\/,\\s]+/)
-          .map((value: string) => normalizeCatalogName(value)).filter((value: string) => value.length >= 3);
-        const nameKey = normalizeCatalogName(item.name);
-        return factoryCodes.some((code: string) => generationKey.includes(code)) || nameKey === generationKey;
-      });
+      const exactGeneration = findGeneration(generations ?? [], candidate.generation);
 
       const match: any = {
         candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
         status: exactGeneration ? "generation_match" : ((generations?.length ?? 0) ? "generation_options" : "index_only"),
-        brand: { id: brand.id, name: brand.name, country: brand.country },
-        model: { id: model.id, name: model.name, segment: model.segment, data_status: model.data_status },
-        generations: (generations ?? []).slice(0, 5).map((item: any) => ({
+        brand: { id: brand.id, name: brand.name, country: brand.country, official_domains: brand.official_domains ?? [] },
+        model: { id: model.id, name: model.name, segment: model.segment, data_status: model.data_status, source_name: model.source_name, source_url: model.source_url },
+        generations: (generations ?? []).slice(0, 8).map((item: any) => ({
           id: item.id, code: item.code, name: item.name,
           start_year: item.start_year, end_year: item.end_year,
           body_styles: item.body_styles, data_status: item.data_status,
@@ -167,8 +186,8 @@ async function lookupCatalog(candidates: any[]) {
       if (exactGeneration) {
         const { data: versions, error: versionError } = await admin
           .from("versions")
-          .select("id,name,market,years,body_style,data_status,spec_values(field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))")
-          .eq("generation_id", exactGeneration.id).order("name").limit(5);
+          .select("id,name,market,years,body_style,data_status,source_name,source_url,spec_values(field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))")
+          .eq("generation_id", exactGeneration.id).order("name").limit(12);
         if (versionError) throw versionError;
         match.versions = (versions ?? []).map((version: any) => ({
           id: version.id,
@@ -177,21 +196,26 @@ async function lookupCatalog(candidates: any[]) {
           years: version.years,
           body_style: version.body_style,
           data_status: version.data_status,
+          source_name: version.source_name,
+          source_url: version.source_url,
           specs: (version.spec_values ?? []).slice(0, 35),
-          engines: (version.version_engines ?? []).slice(0, 4).map((item: any) => ({
+          engines: (version.version_engines ?? []).slice(0, 6).map((item: any) => ({
             is_primary: item.is_primary,
             notes: item.notes,
             ...(item.engines ?? {})
           }))
         }));
-        match.status = match.versions.length ? "technical_data_available" : "generation_match";
+        match.status = match.versions.some((version: any) =>
+          (version.specs ?? []).some((spec: any) => Boolean(spec.source_url)) ||
+          (version.engines ?? []).some((engine: any) => Boolean(engine.source_url))
+        ) ? "technical_data_available" : "generation_match";
       }
       matches.push(match);
     }
 
     const technical = matches.some((match: any) =>
       match.versions?.some((version: any) =>
-        version.data_status === "verified" || version.specs?.some((spec: any) => spec.source_url) ||
+        version.specs?.some((spec: any) => spec.source_url) ||
         version.engines?.some((engine: any) => engine.source_url)
       )
     );
@@ -202,8 +226,8 @@ async function lookupCatalog(candidates: any[]) {
             ? "index_only" : "not_found",
       source: "JARVIS Supabase automotive catalog",
       note: technical
-        ? "Se encontraron registros técnicos del catálogo. Revisá mercado y fuentes por versión."
-        : "El índice de marca/modelo no equivale a una ficha técnica confirmada. No se completaron datos faltantes con estimaciones.",
+        ? "Se encontraron registros técnicos citados en el catálogo. Revisá mercado y fuentes por versión."
+        : "La enciclopedia no contiene todavía una ficha técnica suficiente para este candidato.",
       matches
     };
   } catch (error) {
@@ -211,8 +235,434 @@ async function lookupCatalog(candidates: any[]) {
     return {
       status: "unavailable",
       source: "JARVIS Supabase automotive catalog",
-      note: "No se pudo consultar el catálogo en este escaneo. La estimación visual de OpenRouter se mantiene separada.",
+      note: "No se pudo consultar el catálogo. La búsqueda oficial no puede iniciarse sin comprobar primero la enciclopedia.",
       matches: []
+    };
+  }
+}
+
+function catalogNeedsResearch(candidates: any[], catalog: any) {
+  const candidate = candidates[0];
+  if (!candidate?.make || !candidate?.model) return false;
+  const keyMake = normalizeCatalogName(candidate.make);
+  const keyModel = normalizeCatalogName(candidate.model);
+  const match = (catalog?.matches ?? []).find((item: any) =>
+    item.brand && normalizeCatalogName(item.brand.name) === keyMake &&
+    (!item.model || normalizeCatalogName(item.model.name) === keyModel)
+  );
+  if (!match) return true;
+  if (!match.brand?.official_domains?.length) return true;
+  const generation = findGeneration(match.generations ?? [], candidate.generation);
+  if (!generation) return true;
+  const exact = (match.versions ?? []).filter((version: any) =>
+    version.data_status === "verified" || version.data_status === "partial"
+  );
+  return !exact.some((version: any) =>
+    (version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) &&
+    (version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
+  );
+}
+
+async function saveOfficialVehicleResearch(
+  researched: any,
+  candidate: any,
+  catalogMatch: any,
+  citations: Array<{title:string;url:string}>,
+  allowedDomains: string[],
+) {
+  let savedRows = 0;
+  const brand = catalogMatch?.brand;
+  if (!brand?.id || !candidate?.model) return { savedRows, message: "Marca sin correspondencia segura en la enciclopedia." };
+
+  const researchedMake = normalizeCatalogName(researched?.make || candidate.make);
+  const researchedModel = normalizeCatalogName(researched?.model || candidate.model);
+  const expectedMake = normalizeCatalogName(brand.name);
+  const expectedModel = normalizeCatalogName(candidate.model);
+  if (researchedMake !== expectedMake ||
+      !(researchedModel === expectedModel || researchedModel.includes(expectedModel) || expectedModel.includes(researchedModel))) {
+    return { savedRows, message: "La búsqueda devolvió otro modelo o marca; se descartó." };
+  }
+
+  const rawGeneration = researched?.generation && typeof researched.generation === "object"
+    ? researched.generation : {};
+  const versions = arr(researched?.versions, 6);
+  const generationCitation = citedOfficialSource(rawGeneration.source_url, citations, allowedDomains) ??
+    versions.map((version: any) => citedOfficialSource(version?.source_url, citations, allowedDomains)).find(Boolean) ?? null;
+
+  let modelId = catalogMatch.model?.id ?? null;
+  if (!modelId && generationCitation) {
+    const { data: existingModel, error: modelLookupError } = await admin
+      .from("models").select("id").eq("brand_id", brand.id).eq("name", candidate.model).maybeSingle();
+    if (modelLookupError) throw modelLookupError;
+    modelId = existingModel?.id ?? null;
+    if (!modelId) {
+      const { data: insertedModel, error: modelInsertError } = await admin.from("models").insert({
+        brand_id: brand.id,
+        name: candidate.model,
+        data_status: "verified",
+        source_name: generationCitation.title,
+        source_url: generationCitation.url,
+      }).select("id").single();
+      if (modelInsertError) throw modelInsertError;
+      modelId = insertedModel.id;
+      savedRows++;
+    }
+  }
+  if (!modelId) return { savedRows, message: "No se guardó porque no hay una fuente oficial citada para identificar el modelo." };
+
+  let generationId: number | null = null;
+  const startYear = safeCatalogYear(rawGeneration.start_year);
+  const endYear = safeCatalogYear(rawGeneration.end_year);
+  const generationName = safeText(rawGeneration.name || candidate.generation, 100);
+  const officialCode = safeText(rawGeneration.code, 60);
+  const generationSource = citedOfficialSource(rawGeneration.source_url, citations, allowedDomains);
+  let internalCode = officialCode;
+  if (!internalCode && startYear !== null) {
+    internalCode = "GEN-" + startYear + "-" + (endYear ?? "CURRENT");
+  }
+  const existingGenerations = catalogMatch.generations ?? [];
+  const alreadyKnown = findGeneration(existingGenerations, candidate.generation) ??
+    (internalCode ? existingGenerations.find((item: any) => item.code === internalCode) : null);
+
+  if (alreadyKnown?.id) {
+    generationId = alreadyKnown.id;
+  } else if (generationSource && startYear !== null && generationName && internalCode) {
+    const notes = officialCode
+      ? safeText(rawGeneration.notes, 600) || null
+      : "Código interno JARVIS generado por el periodo publicado; no es un código oficial de fábrica. " + safeText(rawGeneration.notes, 400);
+    const { data: insertedGeneration, error: generationInsertError } = await admin.from("generations").insert({
+      model_id: modelId,
+      code: internalCode,
+      name: generationName,
+      start_year: startYear,
+      end_year: endYear !== null && endYear >= startYear ? endYear : null,
+      body_styles: arr(rawGeneration.body_styles, 8).map((value) => safeText(value, 60)).filter(Boolean),
+      notes,
+      source_name: generationSource.title,
+      source_url: generationSource.url,
+      data_status: "verified",
+      verified_at: new Date().toISOString(),
+    }).select("id").single();
+    if (generationInsertError) throw generationInsertError;
+    generationId = insertedGeneration.id;
+    savedRows++;
+  }
+
+  if (!generationId) {
+    return { savedRows, message: "La fuente oficial no confirmó una generación con datos suficientes para crear versiones." };
+  }
+
+  let savedVersions = 0;
+  for (const version of versions) {
+    const versionName = safeText(version?.name, 100);
+    const versionSource = citedOfficialSource(version?.source_url, citations, allowedDomains) ?? generationSource;
+    if (!versionName || !versionSource) continue;
+    const market = safeText(version?.market || researched?.market, 100);
+    if (!market) continue;
+
+    const { data: existingVersion, error: versionLookupError } = await admin
+      .from("versions").select("id,source_url").eq("generation_id", generationId)
+      .eq("name", versionName).eq("market", market).maybeSingle();
+    if (versionLookupError) throw versionLookupError;
+    let versionId = existingVersion?.id ?? null;
+    if (!versionId) {
+      const { data: insertedVersion, error: versionInsertError } = await admin.from("versions").insert({
+        generation_id: generationId,
+        name: versionName,
+        market,
+        years: safeText(version?.years, 60) || null,
+        body_style: safeText(version?.body_style, 80) || null,
+        data_status: "verified",
+        source_name: versionSource.title,
+        source_url: versionSource.url,
+        verified_at: new Date().toISOString(),
+      }).select("id").single();
+      if (versionInsertError) throw versionInsertError;
+      versionId = insertedVersion.id;
+      savedRows++;
+      savedVersions++;
+    } else if (!existingVersion.source_url) {
+      const { error: versionUpdateError } = await admin.from("versions").update({
+        source_name: versionSource.title,
+        source_url: versionSource.url,
+        data_status: "verified",
+        verified_at: new Date().toISOString(),
+      }).eq("id", versionId);
+      if (versionUpdateError) throw versionUpdateError;
+    }
+
+    for (const engine of arr(version?.engines, 6)) {
+      const engineName = safeText(engine?.name, 100);
+      const engineCode = safeText(engine?.code, 60);
+      const engineSource = citedOfficialSource(engine?.source_url, citations, allowedDomains) ?? versionSource;
+      if ((!engineName && !engineCode) || !engineSource) continue;
+      const { data: existingEngine, error: engineLookupError } = await admin
+        .from("engines").select("id").eq("name", engineName || engineCode)
+        .eq("market", market).eq("source_url", engineSource.url).maybeSingle();
+      if (engineLookupError) throw engineLookupError;
+      let engineId = existingEngine?.id ?? null;
+      if (!engineId) {
+        const { data: insertedEngine, error: engineInsertError } = await admin.from("engines").insert({
+          name: engineName || engineCode,
+          code: engineCode || null,
+          configuration: safeText(engine?.configuration, 100) || null,
+          fuel: safeText(engine?.fuel, 60) || null,
+          aspiration: safeText(engine?.aspiration, 80) || null,
+          displacement_cc: safePositiveNumber(engine?.displacement_cc, 30000),
+          cylinders: safePositiveNumber(engine?.cylinders, 24),
+          power_hp: safePositiveNumber(engine?.power_hp, 3000),
+          power_kw: safePositiveNumber(engine?.power_kw, 2200),
+          torque_nm: safePositiveNumber(engine?.torque_nm, 10000),
+          hybrid_type: safeText(engine?.hybrid_type, 80) || null,
+          market,
+          start_year: safeCatalogYear(engine?.start_year) ?? startYear,
+          end_year: safeCatalogYear(engine?.end_year) ?? endYear,
+          notes: safeText(engine?.notes, 500) || null,
+          source_name: engineSource.title,
+          source_url: engineSource.url,
+          verified_at: new Date().toISOString(),
+        }).select("id").single();
+        if (engineInsertError) throw engineInsertError;
+        engineId = insertedEngine.id;
+        savedRows++;
+      }
+      const { data: existingLink, error: linkLookupError } = await admin
+        .from("version_engines").select("version_id")
+        .eq("version_id", versionId).eq("engine_id", engineId).maybeSingle();
+      if (linkLookupError) throw linkLookupError;
+      if (!existingLink) {
+        const { error: linkInsertError } = await admin.from("version_engines").insert({
+          version_id: versionId, engine_id: engineId, is_primary: engine?.is_primary === true,
+          notes: safeText(engine?.notes, 300) || null,
+        });
+        if (linkInsertError) throw linkInsertError;
+        savedRows++;
+      }
+    }
+
+    for (const spec of arr(version?.specs, 24)) {
+      const field = safeText(spec?.field, 80);
+      const value = safeText(spec?.value, 160);
+      const source = citedOfficialSource(spec?.source_url, citations, allowedDomains);
+      if (!field || !value || !source) continue;
+      const specMarket = safeText(spec?.market || market, 100);
+      const { data: existingSpec, error: specLookupError } = await admin.from("spec_values")
+        .select("id").eq("version_id", versionId).eq("field", field)
+        .eq("market", specMarket).eq("source_url", source.url).maybeSingle();
+      if (specLookupError) throw specLookupError;
+      if (!existingSpec) {
+        const { error: specInsertError } = await admin.from("spec_values").insert({
+          version_id: versionId,
+          field,
+          value,
+          unit: safeText(spec?.unit, 30) || null,
+          market: specMarket,
+          source_name: source.title,
+          source_url: source.url,
+          verified_at: new Date().toISOString(),
+          source_accessed_at: new Date().toISOString(),
+          confidence: 1.0,
+        });
+        if (specInsertError) throw specInsertError;
+        savedRows++;
+      }
+    }
+  }
+
+  for (const citation of citations.slice(0, 8)) {
+    const sourceName = safeText(brand.name + " · " + citation.title, 180);
+    const { error: sourceError } = await admin.from("catalog_sources").upsert({
+      name: sourceName,
+      publisher: brand.name,
+      url: citation.url,
+      market: safeText(researched?.market || "Global / según página oficial", 100),
+      source_type: "manufacturer",
+      license_notes: "Cita oficial de OpenRouter web search; dominio validado contra el registro oficial de la marca.",
+    }, { onConflict: "name", ignoreDuplicates: true });
+    if (sourceError) console.error("catalog source insert failed:", sourceError.message);
+  }
+
+  return { savedRows, savedVersions, message: safeText(researched?.notes, 500) };
+}
+
+async function runOfficialResearch(apiKey: string, model: string, candidates: any[], catalog: any) {
+  const researchTargets = candidates.slice(0, 2).map((candidate: any) => {
+    const makeKey = normalizeCatalogName(candidate.make);
+    const modelKey = normalizeCatalogName(candidate.model);
+    const match = (catalog?.matches ?? []).find((item: any) =>
+      item.brand && normalizeCatalogName(item.brand.name) === makeKey &&
+      (!item.model || normalizeCatalogName(item.model.name) === modelKey)
+    );
+    return { candidate, match, domains: arr(match?.brand?.official_domains, 8).map((value) => safeText(value, 100)).filter(Boolean) };
+  });
+  const searchable = researchTargets.filter((target: any) =>
+    target.candidate?.make && target.candidate?.model && target.domains.length > 0
+  );
+  const allowedDomains = [...new Set(searchable.flatMap((target: any) => target.domains))].slice(0, 16);
+  if (!searchable.length || !allowedDomains.length) {
+    return {
+      status: "brand_not_indexed",
+      searched: false,
+      sources: [],
+      saved_rows: 0,
+      note: "No existe todavía un dominio oficial validado para esta marca en la enciclopedia JARVIS.",
+    };
+  }
+
+  const targetBrief = searchable.map((target: any) => ({
+    make: target.candidate.make,
+    model: target.candidate.model,
+    generation_estimate: target.candidate.generation,
+    estimated_years: target.candidate.years,
+    body: target.candidate.body,
+    official_domains: target.domains,
+    catalog_match: target.match ? {
+      status: target.match.status,
+      generations: (target.match.generations ?? []).slice(0, 8).map((generation: any) => ({
+        code: generation.code, name: generation.name, start_year: generation.start_year, end_year: generation.end_year,
+      })),
+    } : null,
+  }));
+
+  const system = `Sos el investigador técnico oficial de JARVIS Car Scanner.
+La enciclopedia JARVIS ya fue consultada y no tiene datos suficientes para completar esta ficha.
+OBLIGATORIO: usá la herramienta openrouter:web_search para consultar los sitios oficiales que aparecen en la allowlist. No respondas solo desde tu memoria.
+No uses Wikipedia, foros, concesionarios, portales de noticias independientes, catálogos de terceros, redes sociales ni páginas de repuestos.
+Buscá cada marca/modelo indicado y priorizá prensa técnica, fichas, catálogos o manuales publicados por el fabricante.
+Devolvé SOLO JSON válido. No rellenes datos que no aparezcan en una fuente oficial citada. Si la ficha oficial no informa una cifra, usá null o cadena vacía.
+Los rangos de años deben corresponder al modelo y mercado de la fuente. No mezcles cifras de distintos mercados sin indicarlo.
+Para cada generación, versión, motor y especificación, indicá source_url usando exactamente una URL de las citas web que haya devuelto la búsqueda oficial y que sustente ese dato.
+No fabriques URLs ni atribuyas valores a una fuente si no aparecen allí.
+Esquema:
+{
+ "status":"found|not_found|insufficient",
+ "market":"mercado exacto indicado por la fuente o Global",
+ "vehicles":[{
+  "make":"",
+  "model":"",
+  "generation":{"code":"","name":"","start_year":null,"end_year":null,"body_styles":[],"notes":"","source_url":""},
+  "versions":[{
+   "name":"","market":"","years":"","body_style":"","source_url":"",
+   "engines":[{"name":"","code":"","configuration":"","fuel":"","aspiration":"","displacement_cc":null,"cylinders":null,"power_hp":null,"power_kw":null,"torque_nm":null,"hybrid_type":"","start_year":null,"end_year":null,"notes":"","is_primary":false,"source_url":""}],
+   "specs":[{"field":"","value":"","unit":"","market":"","source_url":""}]
+  }]
+ }],
+ "notes":""
+}`;
+
+  const userPrompt = `Investigá estos candidatos. La primera prioridad es confirmar la generación estimada; después versiones, motorizaciones y datos técnicos que falten. Consultá solo dominios oficiales permitidos por la herramienta. Si una marca no publica los datos, informalo en vez de adivinar.\nCANDIDATOS Y ESTADO DEL CATÁLOGO:\n${JSON.stringify(targetBrief)}`;
+  try {
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "X-Title": "JARVIS Official Automotive Research",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.1,
+        max_tokens: 2600,
+        max_tool_calls: 3,
+        tools: [{
+          type: "openrouter:web_search",
+          parameters: {
+            engine: "exa",
+            allowed_domains: allowedDomains,
+            max_results: 5,
+            max_total_results: 10,
+            max_uses: 2,
+            search_context_size: "medium",
+          },
+        }],
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userPrompt },
+        ],
+      }),
+      signal: AbortSignal.timeout(35000),
+    });
+    if (!response.ok) {
+      console.error("official research OpenRouter status:", response.status);
+      return {
+        status: "search_failed",
+        searched: true,
+        sources: [],
+        saved_rows: 0,
+        domains: allowedDomains,
+        error_status: response.status,
+        note: "OpenRouter no pudo ejecutar la búsqueda oficial en este intento.",
+      };
+    }
+
+    const payload = await response.json();
+    const message = payload?.choices?.[0]?.message ?? {};
+    const content = typeof message.content === "string" ? message.content :
+      Array.isArray(message.content) ? message.content.map((part: any) => String(part?.text ?? "")).join("\n") : "";
+    const citations = extractOfficialCitations(message, allowedDomains);
+    const parsed = parseModelJson(content);
+    if (!parsed) {
+      return {
+        status: citations.length ? "official_sources_found_no_structured_data" : "no_official_results",
+        searched: true,
+        sources: citations,
+        saved_rows: 0,
+        domains: allowedDomains,
+        usage: payload?.usage ?? null,
+        content: content.slice(0, 5000),
+        note: "OpenRouter consultó la fuente, pero no devolvió una ficha técnica estructurada y verificable.",
+      };
+    }
+
+    const researchedVehicles = arr(parsed.vehicles, 2);
+    let savedRows = 0;
+    let savedVersions = 0;
+    const saveMessages: string[] = [];
+    for (const researched of researchedVehicles) {
+      const makeKey = normalizeCatalogName(researched?.make);
+      const modelKey = normalizeCatalogName(researched?.model);
+      const target = searchable.find((item: any) =>
+        normalizeCatalogName(item.candidate.make) === makeKey &&
+        normalizeCatalogName(item.candidate.model) === modelKey
+      );
+      if (!target) continue;
+      try {
+        const result = await saveOfficialVehicleResearch(
+          researched, target.candidate, target.match, citations, target.domains,
+        );
+        savedRows += result.savedRows;
+        savedVersions += (result as any).savedVersions ?? 0;
+        if (result.message) saveMessages.push(result.message);
+      } catch (error) {
+        console.error("official catalog persistence failed:", (error as Error).message);
+        saveMessages.push("No se pudieron guardar todos los datos oficiales.");
+      }
+    }
+
+    return {
+      status: savedRows > 0 ? "saved" : citations.length ? "official_sources_found_no_verified_data" : "no_official_results",
+      searched: true,
+      sources: citations,
+      searched_domains: allowedDomains,
+      saved_rows: savedRows,
+      saved_versions: savedVersions,
+      notes: safeText(parsed.notes, 700),
+      persistence_notes: saveMessages.slice(0, 3),
+      usage: payload?.usage ?? null,
+      content: content.slice(0, 7000),
+      note: savedRows > 0
+        ? "La búsqueda oficial encontró datos citados y los incorporó a la enciclopedia."
+        : "Se consultaron dominios oficiales, pero no se obtuvo información técnica suficiente para añadir una ficha sin inventar datos.",
+    };
+  } catch (error) {
+    console.error("official research exception:", (error as Error).message);
+    return {
+      status: "search_failed",
+      searched: true,
+      sources: [],
+      saved_rows: 0,
+      domains: allowedDomains,
+      note: "La búsqueda oficial falló por un error de conexión o tiempo de espera.",
     };
   }
 }
@@ -326,7 +776,25 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
-    const catalog = await lookupCatalog(candidates);
+    let catalog = await lookupCatalog(candidates);
+    let officialResearch: any = {
+      status: "catalog_sufficient",
+      searched: false,
+      sources: [],
+      saved_rows: 0,
+      note: "La enciclopedia ya contiene datos técnicos citados suficientes para este candidato.",
+    };
+    if (catalogNeedsResearch(candidates, catalog)) {
+      officialResearch = await runOfficialResearch(apiKey, st.model, candidates, catalog);
+      if ((officialResearch.saved_rows ?? 0) > 0) {
+        const refreshed = await lookupCatalog(candidates);
+        catalog = { ...refreshed, research: officialResearch };
+      } else {
+        catalog = { ...catalog, research: officialResearch };
+      }
+    } else {
+      catalog = { ...catalog, research: officialResearch };
+    }
     const identification = {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
@@ -387,6 +855,17 @@ Deno.serve(async (req) => {
             },
           ],
         },
+        openrouter_research: officialResearch ? {
+          model: st.model,
+          server_tool: officialResearch.searched ? "openrouter:web_search" : null,
+          searched_domains: officialResearch.searched_domains ?? [],
+          status: officialResearch.status,
+          sources: officialResearch.sources ?? [],
+          saved_rows: officialResearch.saved_rows ?? 0,
+          usage: officialResearch.usage ?? null,
+          response_excerpt: officialResearch.content ?? null,
+          note: officialResearch.note ?? null,
+        } : null,
         openrouter_response: {
           id: s(j?.id, 160),
           model: s(j?.model || st.model, 160),
