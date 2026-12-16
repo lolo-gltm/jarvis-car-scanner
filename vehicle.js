@@ -91,8 +91,7 @@
     const trims = Array.isArray(best?.trim_options) ? best.trim_options : [];
     $("trimList").textContent = "";
     trims.forEach((item, index) => addOption($("trimList"), "OPCIÓN " + (index + 1), item.name, item.how_to_tell));
-    if (best?.trim_confident && !trims.length) addOption($("trimList"), "INDICIOS VISIBLES", "Versión sugerida", "JARVIS encontró indicios visuales, pero conviene confirmarla con insignias y equipamiento.");
-    hideEmpty("trimSection", !trims.length && !best?.trim_confident);
+    hideEmpty("trimSection", !trims.length);
 
     const engines = Array.isArray(best?.engine_options) ? best.engine_options : [];
     $("engineList").textContent = "";
@@ -144,11 +143,18 @@
     if (error) throw error;
     if (!scan) throw new Error("No encontré este escaneo en tu historial o no tenés permiso para verlo.");
     const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
-    const signed = await Promise.all(paths.map(async path => {
+    let signed = await Promise.all(paths.map(async path => {
       const { data, error: signError } = await sb.storage.from("scan-photos").createSignedUrl(path, 3600);
       return !signError && data?.signedUrl ? data.signedUrl : null;
     }));
     const record = scan.result && typeof scan.result === "object" ? scan.result : {};
+    if (!signed.some(Boolean) && Array.isArray(record.photos)) {
+      signed = await Promise.all(record.photos.slice(0, 4).map(async photo => {
+        if (!photo?.path) return null;
+        const { data, error: signError } = await sb.storage.from("scan-photos").createSignedUrl(photo.path, 3600);
+        return !signError && data?.signedUrl ? data.signedUrl : null;
+      }));
+    }
     const identification = record.identification || record;
     render(identification, signed.filter(Boolean), {
       model: record.openrouter_response?.model || record.openrouter_request?.model,
