@@ -10,7 +10,6 @@ export type WikidataOfficialWebsite = {
 };
 
 const AUTOMOTIVE_ENTITY_TYPES = new Set(["Q17412622", "Q786820"]);
-const GENERIC_MANUFACTURER_TYPES = new Set(["Q13235160"]);
 const BLOCKED_HOSTS = [
   "wikidata.org", "wikipedia.org", "wikimedia.org", "facebook.com",
   "instagram.com", "x.com", "twitter.com", "tiktok.com", "youtube.com",
@@ -76,12 +75,10 @@ export function extractBrandWebsiteFromEntity(
   entity: any,
   expectedMake: string,
   qid: string,
-  allowGenericManufacturer = false,
 ): WikidataOfficialWebsite | null {
   if (!entity || !/^Q\d+$/.test(qid) || !matchesExpectedBrand(entity, expectedMake)) return null;
   const types = new Set(claimIds(entity, "P31"));
-  const isAutomotive = [...AUTOMOTIVE_ENTITY_TYPES].some((type) => types.has(type)) ||
-    (allowGenericManufacturer && [...GENERIC_MANUFACTURER_TYPES].some((type) => types.has(type)));
+  const isAutomotive = [...AUTOMOTIVE_ENTITY_TYPES].some((type) => types.has(type));
   if (!isAutomotive) return null;
 
   for (const rawUrl of officialWebsiteValues(entity)) {
@@ -143,7 +140,6 @@ async function fetchWikidataEntity(qid: string): Promise<any | null> {
  */
 export async function resolveWikidataOfficialWebsite(
   make: string,
-  allowGenericManufacturer = false,
 ): Promise<WikidataOfficialWebsite | null> {
   const name = String(make ?? "").trim().slice(0, 100);
   if (!name) return null;
@@ -171,7 +167,7 @@ export async function resolveWikidataOfficialWebsite(
     })));
 
     for (const item of entities) {
-      const website = extractBrandWebsiteFromEntity(item.entity, name, item.qid, allowGenericManufacturer);
+      const website = extractBrandWebsiteFromEntity(item.entity, name, item.qid);
       if (website) return website;
     }
 
