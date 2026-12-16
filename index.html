@@ -50,13 +50,35 @@ button:disabled{opacity:.35}
 #cfg .row{margin-top:8px}
 #cfg .err{color:#ff7a7a}
 #cfg .ok{color:#9dffcf}
+
+#bHistory{pointer-events:auto;flex:none;width:auto;min-width:54px;padding:6px 7px;font-size:10px;line-height:1}
+#fps{font-size:10px;letter-spacing:.06em;white-space:nowrap}
+#history{position:fixed;inset:0;z-index:15;background:rgba(3,8,6,.98);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top,0)) 14px calc(20px + env(safe-area-inset-bottom,0))}
+.history-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 12px;background:rgba(3,8,6,.97);border-bottom:1px solid var(--g2)}
+.history-head h2{margin:6px 0 4px;font-size:15px;letter-spacing:.16em}
+.history-head p{margin:0;font-size:11px;line-height:1.4;opacity:.75;max-width:60vw}
+.history-actions{display:flex;gap:6px}
+.history-actions button{flex:none;width:auto;padding:8px 9px;font-size:10px}
+#historyList{display:flex;flex-direction:column;gap:12px;padding-top:12px}
+.scan-card{border:1px solid var(--g2);border-radius:12px;background:rgba(0,25,15,.8);padding:12px;box-shadow:0 0 12px #00ff9c18 inset}
+.scan-title{margin:0 0 5px;color:#fff;font-size:14px;line-height:1.4}
+.scan-meta,.scan-description{margin:4px 0;font-size:11px;line-height:1.5;opacity:.8;overflow-wrap:anywhere}
+.scan-photos{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}
+.scan-photos a{display:block;flex:0 0 auto}
+.scan-photos img{display:block;width:126px;height:92px;object-fit:cover;border:1px solid var(--g2);border-radius:8px;background:#00140b}
+.scan-details{margin-top:10px;border-top:1px solid #146344;padding-top:8px;font-size:11px}
+.scan-details summary{cursor:pointer;color:var(--g);padding:4px 0}
+.scan-details pre{max-height:46vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#00120b;color:#d7ffe9;border-radius:8px;padding:10px;font-size:10px;line-height:1.4}
+.scan-warning{font-size:11px;color:#ffcb74}
+.history-config{margin-top:12px;width:100%}
+
 </style>
 </head>
 <body>
 <div id="app">
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
-  <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bCfg" aria-label="Configuración">⚙</button></div>
+  <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
     <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
@@ -107,6 +129,19 @@ button:disabled{opacity:.35}
     <select id="mList" size="8" class="hidden"></select>
     <p id="mMsg"></p>
   </div>
+</div>
+
+
+<div id="history" class="hidden">
+  <div class="history-head">
+    <div><h2>HISTORIAL JARVIS</h2><p id="historyStatus">Tus escaneos privados.</p></div>
+    <div class="history-actions">
+      <button id="historyRefresh" type="button">ACTUALIZAR</button>
+      <button id="historyClose" type="button">CERRAR</button>
+    </div>
+  </div>
+  <button id="historyConfig" class="history-config hidden" type="button">ABRIR CONFIGURACIÓN</button>
+  <div id="historyList"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -289,5 +324,6 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 </script>
 <script src="settings.js"></script>
 <script src="identify.js"></script>
+<script src="history.js"></script>
 </body>
 </html>
