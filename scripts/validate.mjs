@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const files = ["config.js", "settings.js", "identify.js", "sw.js"];
+const files = ["config.js", "settings.js", "identify.js", "history.js", "sw.js"];
 const errors = [];
 
 for (const file of files) {
@@ -29,8 +29,11 @@ try {
     }
   });
 
-  for (const required of ["config.js", "settings.js", "identify.js", "sw.js"]) {
+  for (const required of ["config.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
     if (!html.includes(required)) errors.push("index.html: falta referencia a " + required);
+  }
+  for (const elementId of ["bHistory", "history", "historyList", "historyClose"]) {
+    if (!html.includes('id="' + elementId + '"')) errors.push("index.html: falta elemento " + elementId);
   }
 } catch (error) {
   errors.push("index.html: " + error.message);
@@ -45,6 +48,19 @@ try {
   }
 } catch (error) {
   errors.push("manifest.json: " + error.message);
+}
+
+try {
+  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "index.html"];
+  for (const file of publicFiles) {
+    const source = await readFile(file, "utf8");
+    if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
+    if (/SUPABASE_SERVICE_ROLE_KEY|KEY_ENC_SECRET|sb_secret_/i.test(source)) {
+      errors.push(file + ": posible secreto de servidor en el frontend");
+    }
+  }
+} catch (error) {
+  errors.push("privacy check: " + error.message);
 }
 
 if (errors.length) {
