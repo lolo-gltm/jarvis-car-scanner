@@ -27,5 +27,7 @@ jobs:
           deno-version: v2.x
       - name: Type-check Supabase identify function
         run: deno check supabase/functions/identify/index.ts
+      - name: Type-check Supabase VIN decoder function
+        run: deno check supabase/functions/decode-vin/index.ts
       - name: Test image and history payload helpers
         run: deno test supabase/functions/identify/scan_helpers_test.ts
