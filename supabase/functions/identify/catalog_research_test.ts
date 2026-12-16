@@ -4,6 +4,7 @@ import {
   normalizeCatalogName,
   safeCatalogYear,
   safePositiveNumber,
+  safePositiveInteger,
 } from "./catalog_research.ts";
 
 Deno.test("official domain accepts the exact hostname and its subdomains", () => {
@@ -42,4 +43,6 @@ Deno.test("normalization and numeric validation are conservative", () => {
   if (safeCatalogYear("1200", 2026) !== null) throw new Error("invalid year accepted");
   if (safePositiveNumber("250", 1000) !== 250) throw new Error("valid number rejected");
   if (safePositiveNumber("9999", 1000) !== null) throw new Error("out-of-range number accepted");
+  if (safePositiveInteger("6", 24) !== 6) throw new Error("valid integer rejected");
+  if (safePositiveInteger("6.5", 24) !== null) throw new Error("fractional cylinder count accepted");
 });
