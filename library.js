@@ -77,11 +77,13 @@
   }
   async function loadVersionDetail(versionId) {
     $("catalogResults").replaceChildren();
-    const {data,error}=await state.sb.from("versions").select("id,name,market,years,body_style,data_status,generations(name,code,start_year,end_year,models(name,brands(name))),spec_values(id,field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))").eq("id",versionId).maybeSingle();
+    const {data,error}=await state.sb.from("versions").select("id,name,market,years,body_style,data_status,source_name,source_url,generations(name,code,start_year,end_year,models(name,brands(name))),spec_values(id,field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))").eq("id",versionId).maybeSingle();
     if(error)throw error;if(!data)return;
     const box=card(data.name,[data.generations?.models?.brands?.name,data.generations?.models?.name,data.generations?.name,data.years,data.market].filter(Boolean).join(" · "));
     const badge=document.createElement("span");badge.className="pill "+(data.data_status==="verified"?"":"warn");badge.textContent=data.data_status==="verified"?"FICHA VERIFICADA":"DATOS PARCIALES";box.append(badge);
     if(data.body_style)line(box,"Carrocería",data.body_style);
+    if(data.source_name){const p=document.createElement("p");p.className="meta";p.textContent="Fuente oficial de la versión: "+data.source_name;box.append(p);}
+    if(data.source_url&&/^https?:\/\//i.test(data.source_url)){const a=document.createElement("a");a.href=data.source_url;a.target="_blank";a.rel="noopener noreferrer";a.textContent="ABRIR FUENTE OFICIAL DE LA VERSIÓN";a.className="pill";box.append(a);}
     const engines=(data.version_engines||[]).map(x=>x.engines).filter(Boolean);
     engines.forEach(e=>{
       const h=document.createElement("h3");h.textContent=(xName(e.name,e.code))+(engines.length>1?" · MOTOR":"");h.style.marginTop="16px";box.append(h);
