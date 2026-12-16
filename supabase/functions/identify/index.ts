@@ -93,6 +93,126 @@ function parseModelJson(text: string) {
   }
 }
 
+
+function normalizeCatalogName(value: unknown) {
+  return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+async function lookupCatalog(candidates: any[]) {
+  const matches: any[] = [];
+  try {
+    const { data: brands, error: brandError } = await admin
+      .from("brands").select("id,name,country,aliases,data_status").limit(500);
+    if (brandError) throw brandError;
+
+    for (const candidate of candidates.slice(0, 3)) {
+      const makeKey = normalizeCatalogName(candidate.make);
+      const modelKey = normalizeCatalogName(candidate.model);
+      const brand = (brands ?? []).find((item: any) =>
+        normalizeCatalogName(item.name) === makeKey ||
+        (Array.isArray(item.aliases) && item.aliases.some((alias: string) => normalizeCatalogName(alias) === makeKey))
+      );
+      if (!brand) {
+        matches.push({ candidate: [candidate.make, candidate.model].filter(Boolean).join(" "), status: "not_found" });
+        continue;
+      }
+
+      const { data: models, error: modelError } = await admin
+        .from("models").select("id,name,segment,aliases,data_status")
+        .eq("brand_id", brand.id).limit(500);
+      if (modelError) throw modelError;
+      const model = (models ?? []).find((item: any) =>
+        normalizeCatalogName(item.name) === modelKey ||
+        (Array.isArray(item.aliases) && item.aliases.some((alias: string) => normalizeCatalogName(alias) === modelKey))
+      );
+      if (!model) {
+        matches.push({
+          candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
+          status: "brand_only",
+          brand: { id: brand.id, name: brand.name, country: brand.country },
+          note: "La marca existe, pero la familia de modelo no coincide exactamente con el índice."
+        });
+        continue;
+      }
+
+      const { data: generations, error: generationError } = await admin
+        .from("generations")
+        .select("id,code,name,start_year,end_year,body_styles,data_status,source_name,source_url")
+        .eq("model_id", model.id).order("start_year", { ascending: true }).limit(30);
+      if (generationError) throw generationError;
+      const generationKey = normalizeCatalogName(candidate.generation);
+      const exactGeneration = (generations ?? []).find((item: any) =>
+        generationKey && [item.code, item.name].some((value: string) => normalizeCatalogName(value) === generationKey)
+      );
+
+      const match: any = {
+        candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
+        status: exactGeneration ? "generation_match" : ((generations?.length ?? 0) ? "generation_options" : "index_only"),
+        brand: { id: brand.id, name: brand.name, country: brand.country },
+        model: { id: model.id, name: model.name, segment: model.segment, data_status: model.data_status },
+        generations: (generations ?? []).slice(0, 5).map((item: any) => ({
+          id: item.id, code: item.code, name: item.name,
+          start_year: item.start_year, end_year: item.end_year,
+          body_styles: item.body_styles, data_status: item.data_status,
+          source_name: item.source_name, source_url: item.source_url
+        })),
+        versions: []
+      };
+
+      if (exactGeneration) {
+        const { data: versions, error: versionError } = await admin
+          .from("versions")
+          .select("id,name,market,years,body_style,data_status,spec_values(field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))")
+          .eq("generation_id", exactGeneration.id).order("name").limit(5);
+        if (versionError) throw versionError;
+        match.versions = (versions ?? []).map((version: any) => ({
+          id: version.id,
+          name: version.name,
+          market: version.market,
+          years: version.years,
+          body_style: version.body_style,
+          data_status: version.data_status,
+          specs: (version.spec_values ?? []).slice(0, 35),
+          engines: (version.version_engines ?? []).slice(0, 4).map((item: any) => ({
+            is_primary: item.is_primary,
+            notes: item.notes,
+            ...(item.engines ?? {})
+          }))
+        }));
+        match.status = match.versions.length ? "technical_data_available" : "generation_match";
+      }
+      matches.push(match);
+    }
+
+    const technical = matches.some((match: any) =>
+      match.versions?.some((version: any) =>
+        version.data_status === "verified" || version.specs?.some((spec: any) => spec.source_url) ||
+        version.engines?.some((engine: any) => engine.source_url)
+      )
+    );
+    return {
+      status: technical ? "technical_data_available" :
+        matches.some((match: any) => match.status === "generation_match" || match.status === "generation_options")
+          ? "partial" : matches.some((match: any) => match.status === "index_only" || match.status === "brand_only")
+            ? "index_only" : "not_found",
+      source: "JARVIS Supabase automotive catalog",
+      note: technical
+        ? "Se encontraron registros técnicos del catálogo. Revisá mercado y fuentes por versión."
+        : "El índice de marca/modelo no equivale a una ficha técnica confirmada. No se completaron datos faltantes con estimaciones.",
+      matches
+    };
+  } catch (error) {
+    console.error("catalog lookup failed:", (error as Error).message);
+    return {
+      status: "unavailable",
+      source: "JARVIS Supabase automotive catalog",
+      note: "No se pudo consultar el catálogo en este escaneo. La estimación visual de OpenRouter se mantiene separada.",
+      matches: []
+    };
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "metodo_no_permitido" }, 405);
@@ -202,10 +322,12 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
+    const catalog = await lookupCatalog(candidates);
     const identification = {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
       candidates,
+      catalog,
       market_note: s(parsed.market_note, 300),
       uncertainty: s(parsed.uncertainty, 400),
       ask_for: s(parsed.ask_for, 300),
