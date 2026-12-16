@@ -2,7 +2,7 @@
 // Recibe 1 a 4 fotos del mismo vehículo, descifra la clave del usuario en el servidor y consulta el modelo con visión.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
-import { extractOfficialCitations, isAllowedOfficialUrl, normalizeCatalogName, safeCatalogYear, safePositiveNumber, safeText } from "./catalog_research.ts";
+import { extractOfficialCitations, isAllowedOfficialUrl, normalizeCatalogName, safeCatalogYear, safePositiveInteger, safePositiveNumber, safeText } from "./catalog_research.ts";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
 const ALLOWED_ORIGIN = (Deno.env.get("APP_ALLOWED_ORIGIN") ?? DEFAULT_ALLOWED_ORIGIN).trim() || DEFAULT_ALLOWED_ORIGIN;
@@ -257,9 +257,9 @@ function catalogNeedsResearch(candidates: any[], catalog: any) {
   const exact = (match.versions ?? []).filter((version: any) =>
     version.data_status === "verified" || version.data_status === "partial"
   );
-  return !exact.some((version: any) =>
-    (version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) &&
-    (version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
+  return exact.length === 0 || exact.some((version: any) =>
+    !(version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) ||
+    !(version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
   );
 }
 
@@ -326,6 +326,16 @@ async function saveOfficialVehicleResearch(
 
   if (alreadyKnown?.id) {
     generationId = alreadyKnown.id;
+    if (generationSource && (!alreadyKnown.source_url || alreadyKnown.data_status !== "verified")) {
+      const { error: generationUpdateError } = await admin.from("generations").update({
+        source_name: generationSource.title,
+        source_url: generationSource.url,
+        data_status: "verified",
+        verified_at: new Date().toISOString(),
+      }).eq("id", generationId);
+      if (generationUpdateError) throw generationUpdateError;
+      savedRows++;
+    }
   } else if (generationSource && startYear !== null && generationName && internalCode) {
     const notes = officialCode
       ? safeText(rawGeneration.notes, 600) || null
@@ -355,7 +365,7 @@ async function saveOfficialVehicleResearch(
   let savedVersions = 0;
   for (const version of versions) {
     const versionName = safeText(version?.name, 100);
-    const versionSource = citedOfficialSource(version?.source_url, citations, allowedDomains) ?? generationSource;
+    const versionSource = citedOfficialSource(version?.source_url, citations, allowedDomains);
     if (!versionName || !versionSource) continue;
     const market = safeText(version?.market || researched?.market, 100);
     if (!market) continue;
@@ -389,12 +399,13 @@ async function saveOfficialVehicleResearch(
         verified_at: new Date().toISOString(),
       }).eq("id", versionId);
       if (versionUpdateError) throw versionUpdateError;
+      savedRows++;
     }
 
     for (const engine of arr(version?.engines, 6)) {
       const engineName = safeText(engine?.name, 100);
       const engineCode = safeText(engine?.code, 60);
-      const engineSource = citedOfficialSource(engine?.source_url, citations, allowedDomains) ?? versionSource;
+      const engineSource = citedOfficialSource(engine?.source_url, citations, allowedDomains);
       if ((!engineName && !engineCode) || !engineSource) continue;
       const { data: existingEngine, error: engineLookupError } = await admin
         .from("engines").select("id").eq("name", engineName || engineCode)
@@ -409,7 +420,7 @@ async function saveOfficialVehicleResearch(
           fuel: safeText(engine?.fuel, 60) || null,
           aspiration: safeText(engine?.aspiration, 80) || null,
           displacement_cc: safePositiveNumber(engine?.displacement_cc, 30000),
-          cylinders: safePositiveNumber(engine?.cylinders, 24),
+          cylinders: safePositiveInteger(engine?.cylinders, 24),
           power_hp: safePositiveNumber(engine?.power_hp, 3000),
           power_kw: safePositiveNumber(engine?.power_kw, 2200),
           torque_nm: safePositiveNumber(engine?.torque_nm, 10000),
