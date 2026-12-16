@@ -96,7 +96,7 @@ function parseModelJson(text: string) {
 
 function normalizeCatalogName(value: unknown) {
   return String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 async function lookupCatalog(candidates: any[]) {
@@ -142,9 +142,13 @@ async function lookupCatalog(candidates: any[]) {
         .eq("model_id", model.id).order("start_year", { ascending: true }).limit(30);
       if (generationError) throw generationError;
       const generationKey = normalizeCatalogName(candidate.generation);
-      const exactGeneration = (generations ?? []).find((item: any) =>
-        generationKey && [item.code, item.name].some((value: string) => normalizeCatalogName(value) === generationKey)
-      );
+      const exactGeneration = (generations ?? []).find((item: any) => {
+        if (!generationKey) return false;
+        const factoryCodes = String(item.code ?? "").split(/[\\/,\\s]+/)
+          .map((value: string) => normalizeCatalogName(value)).filter((value: string) => value.length >= 3);
+        const nameKey = normalizeCatalogName(item.name);
+        return factoryCodes.some((code: string) => generationKey.includes(code)) || nameKey === generationKey;
+      });
 
       const match: any = {
         candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
