@@ -168,6 +168,75 @@
             matchCard.append(link);
           });
         });
+        const legacyRecords = Array.isArray(match.bavaria360?.records) ? match.bavaria360.records : [];
+        legacyRecords.forEach(record => {
+          const original = record.original && typeof record.original === "object" ? record.original : {};
+          const legacyCard = node("section", "option-card");
+          legacyCard.append(node("span", "option-tag",
+            record.source_verified ? "BAVARIA 360 · VERIFICADO CON FUENTE" : "BAVARIA 360 · FICHA ORIGINAL NO VERIFICADA"));
+          legacyCard.append(node("h3", "", [record.name, record.series, record.years].filter(Boolean).join(" · ") || "Ficha heredada BAWARIA 360"));
+          legacyCard.append(node("p", "meta", record.vehicle_type === "motorcycle" ? "Motocicleta BMW" : "Automóvil BMW"));
+
+          [
+            ["Motor", original.engine],
+            ["Cilindrada", original.displacement ? original.displacement + " cc" : original.displacementLabel],
+            ["Cilindros", original.cylinders],
+            ["Potencia heredada", original.hp !== undefined && original.hp !== null && original.hp !== "" ? original.hp + " CV" : ""],
+            ["Par heredado", original.nm !== undefined && original.nm !== null && original.nm !== "" ? original.nm + " Nm" : ""],
+            ["Combustible", original.fuel],
+            ["Transmisión final / tracción", original.drive || original.secondaryDrive],
+            ["Transmisión", original.transmission],
+            ["Arquitectura", original.architecture || original.engineLayout],
+            ["Código", original.code],
+            ["Carrocería", original.body]
+          ].forEach(([label, value]) => addDataCell(legacyCard, label, value));
+
+          if (original.description) legacyCard.append(node("p", "", original.description));
+          if (original.notes) legacyCard.append(node("p", "", original.notes));
+          if (original.maintenance) legacyCard.append(node("p", "", "Mantenimiento: " + original.maintenance));
+          if (Array.isArray(original.highlights) && original.highlights.length) {
+            legacyCard.append(node("p", "", "Características: " + original.highlights.join(" · ")));
+          } else if (typeof original.highlights === "string" && original.highlights) {
+            legacyCard.append(node("p", "", "Características: " + original.highlights));
+          }
+          if (original.didactic?.lesson) legacyCard.append(node("p", "", "Dato didáctico: " + original.didactic.lesson));
+          if (original.didactic?.engineLesson) legacyCard.append(node("p", "", "Motor: " + original.didactic.engineLesson));
+
+          if (record.source_name) legacyCard.append(node("p", "meta", "Fuente declarada en BAVARIA 360: " + record.source_name));
+          if (record.source_url && /^https:\/\//i.test(record.source_url)) {
+            const sourceLink = node("a", "option-tag", "ABRIR FUENTE ORIGINAL");
+            sourceLink.href = record.source_url;
+            sourceLink.target = "_blank";
+            sourceLink.rel = "noopener noreferrer";
+            legacyCard.append(sourceLink);
+          }
+
+          const media = Array.isArray(record.images) ? record.images : [];
+          const licensedImages = media.filter(image => image?.publishable === true && typeof image.image_url === "string" && /^https?:\/\//i.test(image.image_url));
+          if (licensedImages.length) {
+            const mediaRow = node("div", "legacy-media-row");
+            licensedImages.slice(0, 4).forEach(image => {
+              const link = node("a", "legacy-media-link");
+              link.href = image.source_page || image.source_url || image.image_url;
+              link.target = "_blank";
+              link.rel = "noopener noreferrer";
+              const photo = node("img", "legacy-media-image");
+              photo.src = image.image_url;
+              photo.alt = [record.name, image.view === "rear" ? "vista trasera" : "vista frontal"].filter(Boolean).join(" · ");
+              photo.loading = "lazy";
+              link.append(photo);
+              mediaRow.append(link);
+              if (image.author || image.license) {
+                legacyCard.append(node("p", "meta", ["Imagen", image.author, image.license].filter(Boolean).join(" · ")));
+              }
+            });
+            legacyCard.append(mediaRow);
+          } else if (media.length) {
+            legacyCard.append(node("p", "meta", "La ficha tiene referencias de imágenes, pero no se muestran porque su permiso de reutilización necesita revisión."));
+          }
+          legacyCard.append(node("p", "meta", "Las cifras heredadas son orientativas hasta que cada dato tenga verificación técnica y fuente oficial individual."));
+          matchCard.append(legacyCard);
+        });
         catalogRoot.append(matchCard);
       });
       if (!matches.length) catalogRoot.append(node("p", "note-panel", "No se encontró una coincidencia exacta. OpenRouter conserva la estimación visual, pero la base no inventa una ficha técnica."));
