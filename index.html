@@ -93,7 +93,7 @@ button:disabled{opacity:.35}
   </div>
   <div id="msg">
     <h1>JARVIS</h1>
-    <p id="msgp">Escáner de automóviles. Necesito acceso a la cámara y cargar el detector de vehículos (unos MB la primera vez).</p>
+    <p id="msgp">Escáner de automóviles y motocicletas. Necesito acceso a la cámara y cargar el detector de vehículos (unos MB la primera vez).</p>
     <button id="bStart">INICIAR ESCÁNER</button>
   </div>
 </div>
@@ -153,8 +153,8 @@ button:disabled{opacity:.35}
 (()=>{
 const $=id=>document.getElementById(id);
 const v=$('v'),c=$('c'),ctx=c.getContext('2d');
-const VEH=new Set(['car','truck','bus']);
-const ES={car:'Automóvil',truck:'Camioneta/Camión',bus:'Bus'};
+const VEH=new Set(['car','motorcycle','truck','bus']);
+const ES={car:'Automóvil',motorcycle:'Motocicleta',truck:'Camioneta/Camión',bus:'Bus'};
 const MAX_CAPS=4;
 let model=null,stream=null,facing='environment',running=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
 window.JCS_captures=caps;
