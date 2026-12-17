@@ -27,8 +27,28 @@
     const model = record.openrouter_response?.model || record.openrouter_request?.model;
     if (model) meta.textContent += " · " + model;
     card.append(heading, meta);
+    const isVin = scan.kind === "vin";
+    const vinData = record.decoded && typeof record.decoded === "object" ? record.decoded : {};
+    const openDetail = node("button", "scan-open", isVin ? "VER DECODIFICACIÓN VIN" : "ABRIR FICHA COMPLETA");
+    openDetail.type = "button";
+    openDetail.style.cssText = "width:100%;margin-top:10px;padding:11px;border:1px solid #00ad6b;border-radius:8px;background:rgba(0,255,156,.07);color:#00ff9c;font:inherit;font-size:10px;letter-spacing:.12em;cursor:pointer";
+    openDetail.addEventListener("click", () => {
+      const target = isVin
+        ? "library.html?tab=vin&scan=" + encodeURIComponent(scan.id)
+        : "vehicle.html?id=" + encodeURIComponent(scan.id);
+      window.location.assign(target);
+    });
+    card.append(openDetail);
 
-    if (best) {
+    if (isVin) {
+      const description = [
+        [vinData.make, vinData.model].filter(Boolean).join(" "),
+        vinData.model_year,
+        vinData.series,
+        vinData.trim
+      ].filter(Boolean).join(" · ");
+      card.append(node("p", "scan-description", description || ("VIN consultado: " + (scan.vin || record.vin || "sin dato"))));
+    } else if (best) {
       const description = [
         [best.make, best.model].filter(Boolean).join(" "),
         best.generation,
@@ -62,7 +82,7 @@
     }
 
     const details = node("details", "scan-details");
-    details.append(node("summary", "", "Ver todo lo enviado y recibido por OpenRouter"));
+    details.append(node("summary", "", isVin ? "Ver datos guardados de la consulta VIN" : "Ver todo lo enviado y recibido por OpenRouter"));
     const raw = node("pre", "", JSON.stringify({
       openrouter_request: record.openrouter_request || null,
       openrouter_response: record.openrouter_response || null,

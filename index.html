@@ -52,6 +52,7 @@ button:disabled{opacity:.35}
 #cfg .ok{color:#9dffcf}
 
 #bHistory{pointer-events:auto;flex:none;width:auto;min-width:54px;padding:6px 7px;font-size:10px;line-height:1}
+#bLibrary{pointer-events:auto;flex:none;width:auto;text-decoration:none;border:1px solid var(--g);border-radius:10px;padding:6px 7px;font-size:10px;line-height:1;letter-spacing:.08em;color:var(--g);text-shadow:0 0 6px var(--g)}
 #fps{font-size:10px;letter-spacing:.06em;white-space:nowrap}
 #history{position:fixed;inset:0;z-index:15;background:rgba(3,8,6,.98);overflow-y:auto;padding:calc(12px + env(safe-area-inset-top,0)) 14px calc(20px + env(safe-area-inset-bottom,0))}
 .history-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 12px;background:rgba(3,8,6,.97);border-bottom:1px solid var(--g2)}
@@ -78,7 +79,7 @@ button:disabled{opacity:.35}
 <div id="app">
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
-  <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
+  <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><a id="bLibrary" href="./library.html" aria-label="Catálogo y herramientas">MÓDULOS</a><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
     <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
@@ -92,7 +93,7 @@ button:disabled{opacity:.35}
   </div>
   <div id="msg">
     <h1>JARVIS</h1>
-    <p id="msgp">Escáner de automóviles. Necesito acceso a la cámara y cargar el detector de vehículos (unos MB la primera vez).</p>
+    <p id="msgp">Escáner de automóviles y motocicletas. Necesito acceso a la cámara y cargar el detector de vehículos (unos MB la primera vez).</p>
     <button id="bStart">INICIAR ESCÁNER</button>
   </div>
 </div>
@@ -152,8 +153,8 @@ button:disabled{opacity:.35}
 (()=>{
 const $=id=>document.getElementById(id);
 const v=$('v'),c=$('c'),ctx=c.getContext('2d');
-const VEH=new Set(['car','truck','bus']);
-const ES={car:'Automóvil',truck:'Camioneta/Camión',bus:'Bus'};
+const VEH=new Set(['car','motorcycle','truck','bus']);
+const ES={car:'Automóvil',motorcycle:'Motocicleta',truck:'Camioneta/Camión',bus:'Bus'};
 const MAX_CAPS=4;
 let model=null,stream=null,facing='environment',running=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
 window.JCS_captures=caps;
