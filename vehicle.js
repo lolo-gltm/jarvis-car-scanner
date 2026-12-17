@@ -73,6 +73,7 @@
 
     const grid = $("overviewGrid");
     grid.textContent = "";
+    addDataCell(grid, "TIPO DE VEHÍCULO", best?.vehicle_type === "motorcycle" ? "Motocicleta" : "Automóvil");
     addDataCell(grid, "MARCA", best?.make);
     addDataCell(grid, "MODELO", best?.model);
     addDataCell(grid, "GENERACIÓN", best?.generation);
@@ -174,7 +175,7 @@
           const legacyCard = node("section", "option-card");
           legacyCard.append(node("span", "option-tag",
             record.source_verified ? "BAVARIA 360 · VERIFICADO CON FUENTE" : "BAVARIA 360 · FICHA ORIGINAL NO VERIFICADA"));
-          legacyCard.append(node("h3", "", [record.name, record.series, record.years].filter(Boolean).join(" · ") || "Ficha heredada BAWARIA 360"));
+          legacyCard.append(node("h3", "", [record.name, record.series, record.years].filter(Boolean).join(" · ") || "Ficha heredada BAVARIA 360"));
           legacyCard.append(node("p", "meta", record.vehicle_type === "motorcycle" ? "Motocicleta BMW" : "Automóvil BMW"));
 
           [
