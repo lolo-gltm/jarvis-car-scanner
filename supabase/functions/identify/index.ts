@@ -57,14 +57,14 @@ async function throttle(uid: string, action: string, max: number) {
   return true;
 }
 
-const SYSTEM = `Sos el módulo de reconocimiento visual de automóviles de JARVIS.
-Reconocés vehículos de cualquier marca y tipo del mundo: autos de calle, deportivos, clásicos, SUV, pickups, utilitarios, eléctricos e híbridos.
-Recibís de 1 a 4 fotos del MISMO vehículo (por ejemplo frente, trasera y lateral). Combiná la evidencia de todas.
+const SYSTEM = `Sos el módulo de reconocimiento visual de vehículos de JARVIS.
+Reconocés automóviles y motocicletas de cualquier marca: autos de calle, deportivos, clásicos, SUV, pickups, utilitarios, eléctricos e híbridos; motos urbanas, touring, adventure, deportivas, clásicas, scooters y eléctricas.
+Recibís de 1 a 4 fotos del MISMO vehículo. Para autos observá parrilla, faros, carrocería, llantas y emblemas; para motos observá configuración del motor, cilindros bóxer o en línea, carenado, depósito, escape, basculante, transmisión final, faro, chasis y emblemas. Combiná la evidencia de todas las fotos.
 Devolvé SOLO un objeto JSON válido, sin texto extra ni markdown.
 
 Método, en este orden:
 1. "observations": primero listá lo que realmente ves: insignias o logotipos legibles (texto exacto), forma de faros y ópticas traseras, parrilla, paragolpes, líneas laterales, llantas, escapes, cantidad de puertas, color, modificaciones visibles. Aclará también qué NO se ve (por ejemplo "no se ve la trasera").
-2. Con esas observaciones deduí marca, modelo y generación. Si hay una insignia legible (ej. "320d", "GTI", "AMG"), usala y decilo en visual_cues.
+2. Con esas observaciones deduí marca, tipo de vehículo (car o motorcycle), modelo y generación. Si hay una insignia legible (ej. "320d", "GTI", "AMG", "R 1300 GS", "S 1000 RR"), usala y decilo en visual_cues.
 3. "year_estimate": año aproximado de ESTE auto, usando el rango de producción de la generación y señales de restyling (facelift) visibles. "years" es el rango de producción de la generación completa.
 4. Versión o acabado: poné trim_confident=true SOLO si hay evidencia visible (insignia, equipamiento exclusivo). Si no, trim_confident=false y listá en trim_options de 2 a 4 versiones posibles, de mayor a menor probabilidad. En "how_to_tell" explicá la diferencia concreta entre ellas y qué mirar o fotografiar para distinguirlas (llantas, paragolpes, insignias, escapes, interior).
 5. Motorización: en engine_options listá las motorizaciones probables para ese modelo, generación y versión (cilindrada, configuración, combustible, o eléctrico). En "note" aclará de qué depende (mercado, versión). Son probables, no confirmadas. No inventes potencias exactas: si das una cifra, marcala como aproximada y variable por mercado. Ante la duda, omití.
@@ -79,7 +79,7 @@ Reglas estrictas:
 - Máximo 3 candidatos, de mayor a menor confianza. Respondé en español.
 
 Formato exacto (usá "" o [] cuando un dato no se pueda determinar):
-{"vehicle_visible":true,"observations":[""],"candidates":[{"make":"","model":"","generation":"","years":"","year_estimate":"","body":"","trim_confident":false,"trim_options":[{"name":"","how_to_tell":""}],"engine_options":[{"engine":"","note":""}],"confidence":0.0,"visual_cues":[""]}],"market_note":"","uncertainty":"","ask_for":""}`;
+{"vehicle_visible":true,"observations":[""],"candidates":[{"make":"","vehicle_type":"car","model":"","generation":"","years":"","year_estimate":"","body":"","trim_confident":false,"trim_options":[{"name":"","how_to_tell":""}],"engine_options":[{"engine":"","note":""}],"confidence":0.0,"visual_cues":[""]}],"market_note":"","uncertainty":"","ask_for":""}`;
 
 const s = (v: unknown, n = 200) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, n).trim();
 const arr = (v: unknown, max: number): any[] => (Array.isArray(v) ? v.slice(0, max) : []);
@@ -134,12 +134,40 @@ function findGeneration(generations: any[], requested: unknown) {
   }) ?? null;
 }
 
+function bavariaModelKey(value: unknown) { return normalizeCatalogName(value).replace(/^bmw/, "").replace(/^motorrad/, ""); }
+function bavariaSeriesMatches(series: unknown, model: unknown) {
+ const sKey=normalizeCatalogName(series),mKey=bavariaModelKey(model);
+ const aliases:Record<string,string>={"1series":"serie1","2series":"serie2","3series":"serie3","4series":"serie4","5series":"serie5","6series":"serie6","7series":"serie7","8series":"serie8"};
+ const normalizedModel=aliases[mKey]??mKey;
+ if(!normalizedModel||!sKey)return false;
+ if(sKey===normalizedModel)return true;
+ return ["x1","x2","x3","x4","x5","x6","x7","xm"].includes(normalizedModel)&&sKey.includes(normalizedModel);
+}
+function rankBavariaRecords(rows:any[],candidate:any,generationCodes:Map<number,string>) {
+ const modelKey=bavariaModelKey(candidate?.model),generationKey=normalizeCatalogName(candidate?.generation);
+ const requestedType=candidate?.vehicle_type==="motorcycle"||candidate?.vehicle_type==="car"?candidate.vehicle_type:null;
+ return rows.map((row:any)=>{
+  if(requestedType&&row.vehicle_type!==requestedType)return {row,score:0};
+  const nameKey=normalizeCatalogName(row.display_name);
+  let score=modelKey&&nameKey===modelKey?120:modelKey&&nameKey.includes(modelKey)?100:modelKey&&modelKey.includes(nameKey)&&nameKey.length>=4?75:bavariaSeriesMatches(row.series,candidate?.model)?55:0;
+  if(generationKey){const stored=normalizeCatalogName(generationCodes.get(Number(row.generation_id))??"");if(stored&&stored===generationKey)score+=60;else if(stored&&(stored.includes(generationKey)||generationKey.includes(stored)))score+=30;else if(nameKey.includes(generationKey))score+=35;}
+  return {row,score};
+ }).filter((x:any)=>x.score>0).sort((a:any,b:any)=>b.score-a.score).map((x:any)=>x.row);
+}
+function catalogItemMatchesCandidate(item:any,candidate:any) {
+ const key=normalizeCatalogName([candidate?.make,candidate?.model].filter(Boolean).join(" "));
+ return Boolean(item?.brand&&brandMatchesMake(item.brand,candidate?.make)&&(normalizeCatalogName(item.candidate)===key||!item.model||normalizeCatalogName(item.model.name)===normalizeCatalogName(candidate?.model)||(item.bavaria360?.records??[]).some((r:any)=>normalizeCatalogName(r.name).includes(bavariaModelKey(candidate?.model)))));
+}
+
 async function lookupCatalog(candidates: any[]) {
   const matches: any[] = [];
   try {
     const { data: brands, error: brandError } = await admin
       .from("brands").select("id,name,country,aliases,data_status,official_domains,registry_slug,official_domain_source_url,official_domain_verified_at").limit(1000);
     if (brandError) throw brandError;
+    const {data:bavariaIndex,error:bavariaIndexError}=await admin.from("bavaria360_records")
+      .select("source_record_id,vehicle_type,series,display_name,years,source_label,source_url,source_verified,model_id,generation_id,version_id").limit(600);
+    if(bavariaIndexError)throw bavariaIndexError;
 
     for (const candidate of candidates.slice(0, 3)) {
       const makeKey = normalizeCatalogName(candidate.make);
@@ -154,19 +182,23 @@ async function lookupCatalog(candidates: any[]) {
       }
 
       const { data: models, error: modelError } = await admin
-        .from("models").select("id,name,segment,aliases,data_status,source_name,source_url")
+        .from("models").select("id,name,segment,aliases,data_status,source_name,source_url,vehicle_type")
         .eq("brand_id", brand.id).limit(500);
       if (modelError) throw modelError;
-      const model = (models ?? []).find((item: any) =>
+      let model = (models ?? []).find((item: any) =>
         normalizeCatalogName(item.name) === modelKey ||
         (Array.isArray(item.aliases) && item.aliases.some((alias: string) => normalizeCatalogName(alias) === modelKey))
       );
+      const legacyPool=brand.name==="BMW"?(bavariaIndex??[]):[];
+      let legacyRows=model?legacyPool.filter((row:any)=>Number(row.model_id)===Number(model.id)):rankBavariaRecords(legacyPool,candidate,new Map());
+      if(!model&&legacyRows.length){const legacyModelId=Number(legacyRows[0].model_id);model=(models??[]).find((item:any)=>Number(item.id)===legacyModelId)??null;if(model)legacyRows=legacyPool.filter((row:any)=>Number(row.model_id)===Number(model.id));}
       if (!model) {
         matches.push({
           candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
           status: "brand_only",
           brand: { id: brand.id, name: brand.name, country: brand.country, aliases: brand.aliases ?? [], official_domains: brand.official_domains ?? [], official_domain_source_url: brand.official_domain_source_url ?? null, official_domain_verified_at: brand.official_domain_verified_at ?? null },
-          note: "La marca existe, pero el modelo todavía no coincide con una entrada del catálogo."
+          note: "La marca existe, pero el modelo todavía no coincide con una entrada del catálogo.",
+          bavaria360_records: legacyRows.length
         });
         continue;
       }
@@ -176,27 +208,46 @@ async function lookupCatalog(candidates: any[]) {
         .select("id,code,name,start_year,end_year,body_styles,data_status,source_name,source_url")
         .eq("model_id", model.id).order("start_year", { ascending: true }).limit(30);
       if (generationError) throw generationError;
-      const exactGeneration = findGeneration(generations ?? [], candidate.generation);
+      const generationById=new Map<number,string>((generations??[]).map((item:any)=>[Number(item.id),String(item.code??"")]));
+      const rankedLegacyRows=rankBavariaRecords(legacyRows,candidate,generationById);
+      const exactGeneration=findGeneration(generations??[],candidate.generation)??(rankedLegacyRows[0]?.generation_id?(generations??[]).find((item:any)=>Number(item.id)===Number(rankedLegacyRows[0].generation_id))??null:null);
+      const selectedLegacyRows=rankedLegacyRows.filter((row:any)=>!exactGeneration||Number(row.generation_id)===Number(exactGeneration.id)).slice(0,8);
+      const legacyVersionIds=selectedLegacyRows.filter((row:any)=>row.version_id).map((row:any)=>Number(row.version_id));
+      let legacyRecords:any[]=[];
+      if(selectedLegacyRows.length){
+        const legacyIds=selectedLegacyRows.map((row:any)=>String(row.source_record_id));
+        const [detailsResult,mediaResult]=await Promise.all([
+          admin.from("bavaria360_records").select("source_record_id,original_payload").in("source_record_id",legacyIds),
+          admin.from("bavaria360_media").select("source_record_id,view,source_url,source_page,author,license,publishable,storage_path").in("source_record_id",legacyIds).limit(24),
+        ]);
+        if(detailsResult.error)throw detailsResult.error;if(mediaResult.error)throw mediaResult.error;
+        const payloadById=new Map((detailsResult.data??[]).map((x:any)=>[x.source_record_id,x.original_payload]));
+        const mediaById=new Map<string,any[]>();
+        for(const media of mediaResult.data??[]){const values=mediaById.get(media.source_record_id)??[];values.push({view:media.view,image_url:media.publishable?media.source_url:null,source_url:media.source_url,source_page:media.source_page,author:media.author,license:media.license,publishable:media.publishable,storage_path:media.storage_path});mediaById.set(media.source_record_id,values);}
+        legacyRecords=selectedLegacyRows.map((row:any)=>({source_record_id:row.source_record_id,vehicle_type:row.vehicle_type,series:row.series,name:row.display_name,years:row.years,source_verified:row.source_verified,source_name:row.source_label,source_url:row.source_url,record_status:row.source_verified?"verified":"legacy_unverified",original:payloadById.get(row.source_record_id)??null,images:mediaById.get(row.source_record_id)??[]}));
+      }
 
       const match: any = {
         candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
         status: exactGeneration ? "generation_match" : ((generations?.length ?? 0) ? "generation_options" : "index_only"),
         brand: { id: brand.id, name: brand.name, country: brand.country, aliases: brand.aliases ?? [], official_domains: brand.official_domains ?? [], official_domain_source_url: brand.official_domain_source_url ?? null, official_domain_verified_at: brand.official_domain_verified_at ?? null },
-        model: { id: model.id, name: model.name, segment: model.segment, data_status: model.data_status, source_name: model.source_name, source_url: model.source_url },
+        model: { id: model.id, name: model.name, segment: model.segment, vehicle_type: model.vehicle_type ?? "car", data_status: model.data_status, source_name: model.source_name, source_url: model.source_url },
         generations: (generations ?? []).slice(0, 8).map((item: any) => ({
           id: item.id, code: item.code, name: item.name,
           start_year: item.start_year, end_year: item.end_year,
           body_styles: item.body_styles, data_status: item.data_status,
           source_name: item.source_name, source_url: item.source_url
         })),
-        versions: []
+        versions: [],
+        bavaria360:legacyRecords.length?{source:"BAVARIA 360 · catálogo heredado BMW",note:"Ficha original consultada. Los datos heredados no verificados se conservan como referencia y no se presentan como cifras oficiales.",records:legacyRecords}:null
       };
 
       if (exactGeneration) {
-        const { data: versions, error: versionError } = await admin
-          .from("versions")
+        let versionQuery=admin.from("versions")
           .select("id,name,market,years,body_style,data_status,source_name,source_url,spec_values(field,value,unit,market,source_name,source_url,verified_at),version_engines(is_primary,notes,engines(id,name,code,configuration,fuel,aspiration,displacement_cc,cylinders,power_hp,power_kw,torque_nm,hybrid_type,market,source_name,source_url,verified_at))")
-          .eq("generation_id", exactGeneration.id).order("name").limit(12);
+          .eq("generation_id",exactGeneration.id).order("name");
+        if(legacyVersionIds.length)versionQuery=versionQuery.in("id",legacyVersionIds);
+        const {data:versions,error:versionError}=await versionQuery.limit(12);
         if (versionError) throw versionError;
         match.versions = (versions ?? []).map((version: any) => ({
           id: version.id,
@@ -344,10 +395,7 @@ function catalogNeedsResearch(candidates: any[], catalog: any) {
   if (!candidate?.make || !candidate?.model) return false;
   const keyMake = normalizeCatalogName(candidate.make);
   const keyModel = normalizeCatalogName(candidate.model);
-  const match = (catalog?.matches ?? []).find((item: any) =>
-    item.brand && brandMatchesMake(item.brand, candidate.make) &&
-    (!item.model || normalizeCatalogName(item.model.name) === keyModel)
-  );
+  const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item,candidate));
   if (!match) return true;
   const generation = findGeneration(match.generations ?? [], candidate.generation);
   if (!generation) return true;
@@ -602,10 +650,7 @@ async function runOfficialResearch(apiKey: string, model: string, candidates: an
   const researchTargets = candidates.slice(0, 2).map((candidate: any) => {
     const makeKey = normalizeCatalogName(candidate.make);
     const modelKey = normalizeCatalogName(candidate.model);
-    const match = (catalog?.matches ?? []).find((item: any) =>
-      item.brand && brandMatchesMake(item.brand, candidate.make) &&
-      (!item.model || normalizeCatalogName(item.model.name) === modelKey)
-    );
+    const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item,candidate));
     return { candidate, match, domains: arr(match?.brand?.official_domains, 8).map((value) => safeText(value, 100)).filter(Boolean) };
   });
   const searchable = researchTargets.filter((target: any) =>
@@ -632,6 +677,18 @@ async function runOfficialResearch(apiKey: string, model: string, candidates: an
     generation_estimate: target.candidate.generation,
     estimated_years: target.candidate.years,
     body: target.candidate.body,
+    vehicle_type: target.candidate.vehicle_type,
+    bavaria360_reference: (target.match?.bavaria360?.records ?? []).slice(0, 5).map((record: any) => ({
+      record_id: record.source_record_id, name: record.name, series: record.series, years: record.years,
+      source_verified: record.source_verified,
+      technical_data: record.original ? {
+        engine: record.original.engine, displacement: record.original.displacement, cylinders: record.original.cylinders,
+        hp: record.original.hp, nm: record.original.nm, fuel: record.original.fuel, drive: record.original.drive,
+        architecture: record.original.architecture, transmission: record.original.transmission,
+        code: record.original.code, body: record.original.body, source_label: record.original.sourceLabel,
+        source_url: record.original.sourceUrl,
+      } : null,
+    })),
     official_domains: target.domains,
     catalog_match: target.match ? {
       status: target.match.status,
@@ -642,8 +699,8 @@ async function runOfficialResearch(apiKey: string, model: string, candidates: an
   }));
 
   const system = `Sos el investigador técnico oficial de JARVIS Car Scanner.
-La enciclopedia JARVIS ya fue consultada y no tiene datos suficientes para completar esta ficha.
-OBLIGATORIO: usá la herramienta openrouter:web_search para consultar los sitios oficiales que aparecen en la allowlist. No respondas solo desde tu memoria.
+La enciclopedia JARVIS y BAVARIA 360 ya fueron consultadas. Revisá primero los datos heredados incluidos en el contexto y buscá solamente los campos que realmente falten o necesiten confirmación.
+OBLIGATORIO cuando falten datos técnicos verificables: usá la herramienta openrouter:web_search para consultar los sitios oficiales que aparecen en la allowlist. No respondas solo desde tu memoria.
 No uses Wikipedia, foros, concesionarios, portales de noticias independientes, catálogos de terceros, redes sociales ni páginas de repuestos.
 Buscá cada marca/modelo indicado y priorizá prensa técnica, fichas, catálogos o manuales publicados por el fabricante.
 Devolvé SOLO JSON válido. No rellenes datos que no aparezcan en una fuente oficial citada. Si la ficha oficial no informa una cifra, usá null o cadena vacía.
@@ -875,6 +932,7 @@ Deno.serve(async (req) => {
     const candidates = arr(parsed.candidates, 3)
       .map((c: any) => ({
         make: s(c?.make, 60),
+        vehicle_type: c?.vehicle_type === "motorcycle" ? "motorcycle" : c?.vehicle_type === "car" ? "car" : "",
         model: s(c?.model, 80),
         generation: s(c?.generation, 80),
         years: s(c?.years, 40),
@@ -904,13 +962,24 @@ Deno.serve(async (req) => {
       note: "La enciclopedia ya contiene datos técnicos citados suficientes para este candidato.",
     };
     if (catalogNeedsResearch(candidates, catalog)) {
-      // Only a catalog gap triggers official-site discovery. Then refresh the catalog
-      // so a newly resolved make/domain can participate in the official web search.
-      brandDomainResolution = await resolveCandidateOfficialDomains(candidates);
-      catalog = await lookupCatalog(candidates);
-      officialResearch = await runOfficialResearch(apiKey, st.model, candidates, catalog);
-      if ((officialResearch.saved_rows ?? 0) > 0) {
-        catalog = await lookupCatalog(candidates);
+      const firstCandidate=candidates[0];
+      const researchCacheKey=[normalizeCatalogName(firstCandidate?.make),normalizeCatalogName(firstCandidate?.model),normalizeCatalogName(firstCandidate?.generation)].join("|");
+      let cachedResearch:any=null;
+      if(body?.force_official_refresh!==true){
+        const {data:cached}=await admin.from("vehicle_research_cache").select("result,status,expires_at").eq("cache_key",researchCacheKey).gt("expires_at",new Date().toISOString()).maybeSingle();
+        cachedResearch=cached??null;
+      }
+      if(cachedResearch){
+        officialResearch={...(cachedResearch.result??{}),status:cachedResearch.status,cached:true,searched:false,note:"Se reutilizó una búsqueda oficial reciente para ahorrar consultas; la enciclopedia se volvió a consultar."};
+        if((officialResearch.saved_rows??0)>0)catalog=await lookupCatalog(candidates);
+      }else{
+        brandDomainResolution=await resolveCandidateOfficialDomains(candidates);
+        catalog=await lookupCatalog(candidates);
+        officialResearch=await runOfficialResearch(apiKey,st.model,candidates,catalog);
+        const cacheResult={sources:arr(officialResearch.sources,12),searched_domains:arr(officialResearch.searched_domains,16),saved_rows:Number(officialResearch.saved_rows??0),saved_versions:Number(officialResearch.saved_versions??0),note:safeText(officialResearch.note,500),brand_domain_resolution:brandDomainResolution};
+        const ttlDays=Number(officialResearch.saved_rows??0)>0?90:14;
+        await admin.from("vehicle_research_cache").upsert({cache_key:researchCacheKey,make:safeText(firstCandidate?.make,80)||"unknown",model:safeText(firstCandidate?.model,120)||"unknown",generation:safeText(firstCandidate?.generation,80)||null,status:safeText(officialResearch.status,80)||"unknown",result:cacheResult,searched_at:new Date().toISOString(),expires_at:new Date(Date.now()+ttlDays*24*60*60*1000).toISOString()},{onConflict:"cache_key"});
+        if((officialResearch.saved_rows??0)>0)catalog=await lookupCatalog(candidates);
       }
     }
     officialResearch = { ...officialResearch, brand_domain_resolution: brandDomainResolution };
@@ -919,6 +988,7 @@ Deno.serve(async (req) => {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
       candidates,
+      vehicle_type: candidates[0]?.vehicle_type || (catalog?.matches ?? []).flatMap((match:any)=>match.bavaria360?.records ?? [])[0]?.vehicle_type || "car",
       catalog,
       market_note: s(parsed.market_note, 300),
       uncertainty: s(parsed.uncertainty, 400),
