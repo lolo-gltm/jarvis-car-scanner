@@ -197,9 +197,20 @@ async function lookupCatalog(candidates: any[]) {
         normalizeCatalogName(item.name) === modelKey ||
         (Array.isArray(item.aliases) && item.aliases.some((alias: string) => normalizeCatalogName(alias) === modelKey))
       );
-      const legacyPool=brand.name==="BMW"?(bavariaIndex??[]):[];
-      let legacyRows=model?legacyPool.filter((row:any)=>Number(row.model_id)===Number(model.id)):rankBavariaRecords(legacyPool,candidate,new Map());
-      if(!model&&legacyRows.length){const legacyModelId=Number(legacyRows[0].model_id);model=(models??[]).find((item:any)=>Number(item.id)===legacyModelId)??null;if(model)legacyRows=legacyPool.filter((row:any)=>Number(row.model_id)===Number(model.id));}
+      const legacyPool = brand.name === "BMW" ? (bavariaIndex ?? []) : [];
+      const matchedModelId = model?.id ?? null;
+      let legacyRows = matchedModelId !== null
+        ? legacyPool.filter((row: any) => Number(row.model_id) === Number(matchedModelId))
+        : rankBavariaRecords(legacyPool, candidate, new Map());
+      if (!model && legacyRows.length) {
+        const legacyModelId = Number(legacyRows[0].model_id);
+        const fallbackModel = (models ?? []).find((item: any) => Number(item.id) === legacyModelId);
+        if (fallbackModel) {
+          model = fallbackModel;
+          const fallbackModelId = fallbackModel.id;
+          legacyRows = legacyPool.filter((row: any) => Number(row.model_id) === Number(fallbackModelId));
+        }
+      }
       if (!model) {
         matches.push({
           candidate: [candidate.make, candidate.model].filter(Boolean).join(" "),
