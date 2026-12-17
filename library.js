@@ -37,7 +37,7 @@
   async function loadCatalog() {
     const [br,mo]=await Promise.all([
       state.sb.from("brands").select("id,name,country,data_status").order("name").limit(500),
-      state.sb.from("models").select("id,brand_id,name,segment,data_status").order("name").limit(1500)
+      state.sb.from("models").select("id,brand_id,name,segment,vehicle_type,data_status").order("name").limit(1500)
     ]);
     if(br.error)throw br.error;if(mo.error)throw mo.error;
     state.brands=br.data||[];state.models=mo.data||[];
@@ -53,7 +53,7 @@
   }
   function fillModelsFor(selectId,brandId,placeholder) {
     const s=$(selectId);s.replaceChildren();addOption(s,"",placeholder);
-    state.models.filter(m=>String(m.brand_id)===String(brandId)).forEach(m=>addOption(s,String(m.id),m.name+(m.segment?" · "+m.segment:"")));
+    state.models.filter(m=>String(m.brand_id)===String(brandId)).forEach(m=>addOption(s,String(m.id),(m.vehicle_type==="motorcycle"?"🏍 Motocicleta · ":"🚗 Auto · ")+m.name+(m.segment?" · "+m.segment:"")));
     s.disabled=!brandId||!s.options.length||s.options.length===1;
   }
   async function loadGenerations(modelId) {
@@ -107,9 +107,9 @@
     if(!filtered.length){const p=document.createElement("p");p.className="empty";p.textContent="No hay coincidencias en el índice."; $("catalogResults").append(p);return;}
     const p=document.createElement("p");p.className="meta";p.textContent=filtered.length+" familias de modelos. Seleccioná un modelo para consultar generaciones."; $("catalogResults").append(p);
     filtered.slice(0,100).forEach(m=>{
-      const b=state.brands.find(x=>x.id===m.brand_id);const c=card((b?.name||"Marca")+" · "+m.name,m.segment||"Familia de modelo");
+      const b=state.brands.find(x=>x.id===m.brand_id);const vehicleLabel=m.vehicle_type==="motorcycle"?"Motocicleta BMW Motorrad":"Automóvil";const c=card((m.vehicle_type==="motorcycle"?"🏍 ":"🚗 ")+(b?.name||"Marca")+" · "+m.name,[vehicleLabel,m.segment].filter(Boolean).join(" · "));
       const tag=document.createElement("span");tag.className="pill warn";tag.textContent="ÍNDICE · SIN FICHA TÉCNICA COMPLETA";c.append(tag);
-      const btn=document.createElement("button");btn.type="button";btn.textContent="EXPLORAR MODELO";btn.addEventListener("click",()=>{$("catBrand").value=String(m.brand_id);fillModelsFor("catModel",m.brand_id,"Elegir modelo");$("catModel").value=String(m.id);loadGenerations(m.id).catch(e=>say("catalogMeta",e.message,"error"));});c.append(btn);$("catalogResults").append(c);
+      const btn=document.createElement("button");btn.type="button";btn.textContent=m.vehicle_type==="motorcycle"?"EXPLORAR MOTOCICLETA":"EXPLORAR MODELO";btn.addEventListener("click",()=>{$("catBrand").value=String(m.brand_id);fillModelsFor("catModel",m.brand_id,"Elegir modelo");$("catModel").value=String(m.id);loadGenerations(m.id).catch(e=>say("catalogMeta",e.message,"error"));});c.append(btn);$("catalogResults").append(c);
     });
   }
   async function fillCompareVersions() {
