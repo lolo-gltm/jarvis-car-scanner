@@ -134,16 +134,22 @@
       }
 
       status.textContent = scans.length + " escaneo(s) guardado(s). Las fotos son privadas y solo se comparten con enlaces temporales.";
-      for (const scan of scans) {
-        const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
-        const signedPhotos = await Promise.all(paths.map(async (path) => {
-          const { data, error: signError } = await sb.storage
-            .from("scan-photos")
-            .createSignedUrl(path, 3600);
-          return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
+      // Generar enlaces en lotes pequeños y preservar el orden del historial.
+      for (let offset = 0; offset < scans.length; offset += 10) {
+        const batch = await Promise.all(scans.slice(offset, offset + 10).map(async (scan) => {
+          const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
+          const signedPhotos = await Promise.all(paths.map(async (path) => {
+            const { data, error: signError } = await sb.storage
+              .from("scan-photos")
+              .createSignedUrl(path, 3600);
+            return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
+          }));
+          return { scan, signedPhotos };
         }));
         if (requestId !== historyRequestId) return;
-        list.append(buildCard(scan, signedPhotos.filter(Boolean)));
+        batch.forEach(({ scan, signedPhotos }) => {
+          list.append(buildCard(scan, signedPhotos.filter(Boolean)));
+        });
       }
     } catch (error) {
       if (requestId !== historyRequestId) return;
