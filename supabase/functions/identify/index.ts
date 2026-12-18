@@ -989,7 +989,7 @@ Deno.serve(async (req) => {
         429: "limite_groq",
       };
       if (r.status === 429) {
-        const retryMatch = groqMessage.match(/Please try again in ([0-9]+(?:\\.[0-9]+)?)s/i);
+        const retryMatch = groqMessage.match(/Please try again in ([0-9]+(?:\.[0-9]+)?)s/i);
         const retryAfterSeconds = retryMatch ? Math.max(1, Math.ceil(Number(retryMatch[1]))) : null;
         const requestTooLarge = /request too large/i.test(groqMessage);
         return json({
