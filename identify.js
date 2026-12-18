@@ -23,6 +23,8 @@
     ningun_proveedor_cumple_privacidad: 'No hay un proveedor disponible que cumpla los filtros de privacidad de tu cuenta. No se envió la foto a un proveedor incompatible.',
     respuesta_ilegible: 'El modelo no devolvió un formato válido. Probá de nuevo o con otro modelo.',
     server_misconfigured: 'Falta el secreto KEY_ENC_SECRET en Supabase.',
+    modelo_no_gratuito: 'Ese modelo no es gratuito. Elegí uno con entrada y salida a $0.',
+    no_se_pudo_verificar_precio_gratis: 'No se pudo verificar que el modelo sea gratuito. No se envió la foto; probá más tarde.',
     error_interno: 'Error interno del servidor.'
   };
   const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -67,7 +69,8 @@
     }
     const rows = [];
     const row = (k, v, kind, src) => rows.push('<tr><th>' + esc(k) + '</th><td>' + (v || '—') + ' ' + badge(v ? kind : 'na') + (src ? ' <small>' + src + '</small>' : '') + '</td></tr>');
-    row('Marca', esc(m.brand?.name) + (m.brand?.country ? ' · ' + esc(m.brand.country) : ''), 'ok');
+    const brandSource = m.brand?.official_domain_source_url || m.brand?.source_url;
+    row('Marca', esc(m.brand?.name) + (m.brand?.country ? ' · ' + esc(m.brand.country) : ''), brandSource ? 'ok' : 'est', link(brandSource, 'fuente oficial'));
     row('Modelo', esc(m.model?.name) + (m.model?.segment ? ' · ' + esc(m.model.segment) : ''), m.model?.source_url ? 'ok' : 'est', link(m.model?.source_url, m.model?.source_name || 'fuente'));
     const gens = Array.isArray(m.generations) ? m.generations : [];
     const g = m.status === 'generation_match' || m.status === 'technical_data_available'
@@ -177,7 +180,7 @@
     let keepErrorVisible = false;
     const sb = window.JCS_sb;
     if (!sb) {
-      window.JCS_hold = false;
+      window.JCS_hold = true;
       info.textContent = 'Falta conectar Supabase (config.js).';
       return;
     }
@@ -213,6 +216,7 @@
       const session = auth.data?.session;
       if (!session) {
         info.innerHTML = 'Ingresá a tu cuenta desde <b>⚙</b> para identificar.';
+        keepErrorVisible = true;
         return;
       }
 
@@ -241,7 +245,7 @@
       const html = render(r) +
         '<div class="result-model">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + (data?.photos || imgs.length) +
         (data?.photos_captured > data?.photos ? ' de ' + data.photos_captured + ' (límite del proveedor)' : '') + '</div>';
-      if (fp) done.set(fp, html);
+      if (fp) done.set(fp, html + savedNote);
       info.innerHTML = html + savedNote;
       info.scrollTop = 0;
       // Mantener visible el resultado: el detector en vivo no lo pisa hasta nueva captura.
