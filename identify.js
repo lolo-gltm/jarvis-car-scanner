@@ -131,9 +131,12 @@
       const savedNote = data?.saved
         ? '<div style="margin-top:7px;color:#9dffcf">✓ Escaneo y fotos guardados en tu historial privado.</div>'
         : '<div style="margin-top:7px;color:#ffcb74">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
-      info.innerHTML = render(data?.result || {}) +
+      $('resTitle').textContent = 'RESULTADO JARVIS';
+      $('resBody').innerHTML = render(data?.result || {}) +
         '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
         savedNote;
+      $('resPanel').classList.remove('hidden');
+      info.textContent = 'Resultado listo. Cerralo con ✕ para seguir escaneando.';
       // Keep the AI result visible. The live camera detector also writes to #info
       // on every frame; release this hold only when the user captures/selects again.
       keepErrorVisible = true;
@@ -141,8 +144,11 @@
     } catch (e) {
       keepErrorVisible = true;
       const message = esc(e.message || 'Error inesperado').replace(/\r?\n/g, '<br>');
-      info.innerHTML = '<span style="color:#ff7a7a">' + message + '</span>' +
-        '<div style="margin-top:6px;color:#ffcb74;font-size:11px">El error queda visible hasta que vuelvas a seleccionar o capturar el vehículo.</div>';
+      $('resTitle').textContent = 'NO SE PUDO IDENTIFICAR';
+      $('resBody').innerHTML = '<span style="color:#ff7a7a">' + message + '</span>' +
+        '<div style="margin-top:6px;color:#ffcb74;font-size:11px">El error queda visible hasta que cierres este panel.</div>';
+      $('resPanel').classList.remove('hidden');
+      info.textContent = 'Revisá el resultado o el error en el panel.';
     } finally {
       window.JCS_hold = keepErrorVisible;
       btn.disabled = false;

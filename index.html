@@ -115,6 +115,13 @@ button:disabled{opacity:.38;transform:none}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 
+#resPanel{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 58px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);z-index:12;background:rgba(2,13,9,.96);border:1px solid rgba(45,245,160,.35);border-radius:16px;backdrop-filter:blur(14px);display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 60px #000c}
+#resPanel.hidden{display:none}
+#resPanel .resHead{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid rgba(45,245,160,.2);letter-spacing:.12em;font-size:12px}
+#resPanel #resClose{background:transparent;color:#9dffcf;border:1px solid rgba(45,245,160,.4);border-radius:8px;padding:6px 10px;min-height:36px;min-width:36px}
+#resPanel #resBody{padding:12px 14px;overflow-y:auto;font-size:13px;line-height:1.5;color:#d7f5e6;-webkit-overflow-scrolling:touch}
+#resPanel #resBody b{color:#fff}
+#resPanel .tag{margin-left:6px}
 </style>
 </head>
 <body>
@@ -122,6 +129,10 @@ button:disabled{opacity:.38;transform:none}
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
   <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
+  <div id="resPanel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="resTitle">
+    <div class="resHead"><b id="resTitle">RESULTADO JARVIS</b><button id="resClose" type="button" aria-label="Cerrar resultado">✕</button></div>
+    <div id="resBody"></div>
+  </div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
     <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
@@ -380,6 +391,7 @@ $('bCap').onclick=()=>{
     $('info').textContent='No pude preparar la foto: '+(error?.message||'error de captura');
   }
 };
+$('resClose').onclick=()=>{$('resPanel').classList.add('hidden');window.JCS_hold=false;updInfo()};
 $('bClear').onclick=()=>{
   caps.length=0;
   window.lastCap=null;
