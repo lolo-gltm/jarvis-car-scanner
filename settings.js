@@ -15,6 +15,8 @@
     modelo_invalido: 'Modelo inválido.',
     openrouter_no_disponible: 'OpenRouter no responde ahora. Probá más tarde.',
     server_misconfigured: 'Falta configurar el secreto KEY_ENC_SECRET en Supabase.',
+    modelo_no_gratuito: 'Ese modelo no es gratuito. Solo se permiten modelos de visión con entrada y salida a $0.',
+    no_se_pudo_verificar_precio_gratis: 'No se pudo comprobar el precio del modelo. No se guardó la selección.',
     error_interno: 'Error interno del servidor.'
   };
   const say = (id, text, cls) => { const e = $(id); e.textContent = text || ''; e.className = cls || ''; };
@@ -50,7 +52,7 @@
     say('modelState', 'Modelo actual: ' + (active && currentModel ? currentModel : 'ninguno elegido para ' + LABEL[provider]));
     say('pState', provider === 'groq'
       ? 'Creá tu clave gratis en console.groq.com → API Keys. Groq no entrena con tus fotos. Envía hasta 3 fotos por consulta.'
-      : 'Con OpenRouter, la disponibilidad gratis depende de tus filtros de privacidad.');
+      : 'OpenRouter: solo modelos de visión con entrada y salida a $0. No se realizan búsquedas web facturables. Los modelos gratis pueden tener límites de uso.');
     $('mSearch').classList.add('hidden'); $('mList').classList.add('hidden'); say('mMsg', '');
   }
 
@@ -144,11 +146,11 @@
       say('mMsg', 'Cargando modelos con visión…');
       try {
         const r = await call('list_models', { provider });
-        models = r.models || [];
+        models = (r.models || []).filter(m => Number(m.in_per_m) === 0 && Number(m.out_per_m) === 0);
         $('mSearch').classList.remove('hidden');
         $('mList').classList.remove('hidden');
         renderModels();
-        say('mMsg', models.length + ' modelos con visión. Tocá uno para elegirlo.', 'ok');
+        say('mMsg', models.length + ' modelos de visión gratuitos. Entrada y salida a $0.', 'ok');
       } catch (e) { say('mMsg', e.message, 'err'); }
     };
     $('mSearch').oninput = renderModels;
