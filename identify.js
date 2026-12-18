@@ -61,6 +61,8 @@
         (meta ? '<br>' + esc(meta) : '') +
         (c.visual_cues && c.visual_cues.length ? '<br><span style="opacity:.8">Detalles: ' + c.visual_cues.map(esc).join('; ') + '</span>' : '') + '</div>';
     });
+    const calNotes = r.calibration && Array.isArray(r.calibration.notes) ? r.calibration.notes : [];
+    if (calNotes.length) h += '<div style="margin-top:5px;color:#ffcb74">⚠ ' + calNotes.map(esc).join('<br>⚠ ') + '</div>';
     if (r.market_note) h += '<div style="opacity:.85;margin-top:5px"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
     if (r.uncertainty) h += '<div style="opacity:.85;margin-top:5px">' + esc(r.uncertainty) + '</div>';
     if (r.ask_for) h += '<div style="margin-top:6px"><b>JARVIS pregunta:</b> ' + esc(r.ask_for) + '</div>';

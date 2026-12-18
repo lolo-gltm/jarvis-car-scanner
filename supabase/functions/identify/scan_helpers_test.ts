@@ -67,3 +67,21 @@ Deno.test("fitScanJson truncates oversized model output before the database limi
   const response = fitted.openrouter_response as Record<string, unknown>;
   if (response.content_truncated !== true) throw new Error("Truncation was not recorded");
 });
+
+Deno.test("calibrateCandidates limita 0.95 sin logo y marca ambigüedad entre marcas", async () => {
+  const { calibrateCandidates } = await import("./scan_helpers.ts");
+  const list = [
+    { make: "Nissan", model: "Frontier", confidence: 0.95, visual_cues: ["Emblema en la llanta"] },
+    { make: "Volkswagen", model: "Amarok", confidence: 0.7, visual_cues: ["logo no legible"] },
+  ];
+  const result = calibrateCandidates(list, 1);
+  if (list[0].confidence !== 0.8) throw new Error("debe limitar a 0.8 con una sola foto");
+  if (!result.ambiguous_brand) throw new Error("debe marcar marcas ambiguas");
+});
+
+Deno.test("calibrateCandidates sin evidencia de marca no supera 0.7", async () => {
+  const { calibrateCandidates } = await import("./scan_helpers.ts");
+  const list = [{ make: "Ford", model: "Ranger", confidence: 0.9, visual_cues: ["silueta de pickup"] }];
+  calibrateCandidates(list, 3);
+  if (list[0].confidence !== 0.7) throw new Error("debe limitar a 0.7 sin evidencia");
+});

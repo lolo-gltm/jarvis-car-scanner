@@ -56,3 +56,39 @@ export function fitScanJson<T extends Record<string, unknown>>(input: T, maxByte
   if (encoded.byteLength > maxBytes) throw new Error("registro_demasiado_grande");
   return record;
 }
+
+export interface CalibratableCandidate {
+  make: string;
+  model: string;
+  confidence: number;
+  visual_cues: string[];
+}
+
+const BRAND_EVIDENCE = /(logo|logotipo|emblema|insignia|badge|letras|texto|inscripci[oó]n|parrilla)/i;
+const NOT_LEGIBLE = /(no legible|ilegible|no se lee|no visible|no se ve)/i;
+
+// Los modelos de visión gratuitos suelen declarar 0.95 sin evidencia. Esta función
+// limita la confianza según la cantidad de fotos y la evidencia de marca citada,
+// y avisa cuando las dos primeras opciones son de marcas distintas y cercanas.
+export function calibrateCandidates(candidates: CalibratableCandidate[], photoCount: number) {
+  const notes: string[] = [];
+  const cap = photoCount <= 1 ? 0.8 : 0.9;
+  for (const c of candidates) {
+    const original = c.confidence;
+    const hasBrandEvidence = c.visual_cues.some((cue) => BRAND_EVIDENCE.test(cue) && !NOT_LEGIBLE.test(cue));
+    const limit = hasBrandEvidence ? cap : Math.min(cap, 0.7);
+    if (c.confidence > limit) c.confidence = limit;
+    if (c.confidence < original) {
+      notes.push(`Confianza de ${c.make} ${c.model} limitada de ${Math.round(original * 100)}% a ${Math.round(c.confidence * 100)}% por falta de evidencia de marca o de vistas.`.trim());
+    }
+  }
+  candidates.sort((a, b) => b.confidence - a.confidence);
+  const [first, second] = candidates;
+  const ambiguousBrand = Boolean(
+    first && second &&
+      first.make.trim().toLowerCase() !== second.make.trim().toLowerCase() &&
+      first.confidence - second.confidence < 0.2,
+  );
+  if (ambiguousBrand) notes.push("Las dos primeras opciones son de marcas distintas y con confianza cercana: confirmá la marca con el logo, la parrilla o el portón.");
+  return { photo_count: photoCount, ambiguous_brand: ambiguousBrand, notes };
+}

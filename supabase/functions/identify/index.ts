@@ -1,7 +1,7 @@
 // JARVIS Car Scanner · Edge Function "identify" v2
 // Recibe 1 a 4 fotos del mismo vehículo, descifra la clave del usuario en el servidor y consulta el modelo con visión.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
+import { calibrateCandidates, decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
 import { extractOfficialCitations, isAllowedOfficialUrl, normalizeCatalogName, safeCatalogYear, safePositiveInteger, safePositiveNumber, safeText } from "./catalog_research.ts";
 import { resolveWikidataOfficialWebsite } from "./brand_registry.ts";
 
@@ -77,6 +77,13 @@ Método, en este orden:
 4. Versión o acabado: poné trim_confident=true SOLO si hay evidencia visible (insignia, equipamiento exclusivo). Si no, trim_confident=false y listá como máximo 2 versiones posibles, de mayor a menor probabilidad. En "how_to_tell" explicá qué detalle concreto permitiría distinguirlas. No inventes una versión exacta.
 5. Motorización: en engine_options listá motorizaciones probables para ese modelo, generación y versión (cilindrada, configuración, combustible o eléctrico). En "note" aclarà de qué depende (mercado, versión). Son probables, no confirmadas. No inventes potencias exactas; ante la duda, omití.
 6. Las variantes cambian por mercado (Sudamérica, Europa, EE. UU., Asia): si afecta, aclaralo en market_note.
+
+REGLAS ANTI-ERROR DE MARCA (críticas):
+- La MARCA se decide primero y solo con evidencia: logo o texto legible en parrilla, portón, tapa de baúl, volante o llantas, o un diseño de parrilla/ópticas inconfundible de esa marca. Si el logo no es legible, NO afirmes que lo ves: escribí "logo no legible" en observations y bajá la confianza.
+- Nunca cites en visual_cues un emblema, logo o texto que no puedas leer en la foto. Citar un emblema inexistente es el error más grave.
+- Pickups y SUV de apariencia parecida (por ejemplo Volkswagen Amarok, Ford Ranger, Toyota Hilux, Nissan Frontier, Chevrolet S10, Mitsubishi L200, Isuzu D-Max): se distinguen por la parrilla, la forma de los faros, el paragolpes, la caja de carga y las ópticas traseras, no por la silueta general. Si solo hay silueta, devolvé 2 candidatos de MARCAS distintas, con confianza repartida, y pedí en ask_for una toma frontal o trasera.
+- Si dos marcas son plausibles, no pongas 0.9 o más al primero. La confianza alta (0.85 o más) exige logo legible o rasgos exclusivos claramente visibles.
+- Si la generación no es segura, dejá "generation" vacío en lugar de inventar un código.
 
 Reglas estrictas:
 - No inventes datos técnicos. Distinguí siempre modelo de versión exacta.
@@ -1060,6 +1067,7 @@ Deno.serve(async (req) => {
       }))
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
+    const calibration = calibrateCandidates(candidates, sentImages.length);
 
     // Catalog first: do not resolve external websites or spend search credits when JARVIS already has the needed data.
     let catalog: any = await lookupCatalog(candidates);
@@ -1106,6 +1114,7 @@ Deno.serve(async (req) => {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
       candidates,
+      calibration,
       vehicle_type: candidates[0]?.vehicle_type || (catalog?.matches ?? []).flatMap((match:any)=>match.bavaria360?.records ?? [])[0]?.vehicle_type || "car",
       catalog,
       market_note: s(parsed.market_note, 300),
