@@ -910,6 +910,23 @@ Deno.serve(async (req) => {
     const encKey = useGroq ? st?.groq_key_enc : st?.openrouter_key_enc;
     if (!encKey) return json({ error: useGroq ? "sin_clave_groq" : "sin_clave" }, 400);
     if (!st?.model) return json({ error: "sin_modelo" }, 400);
+    if (!useGroq) {
+      let freeModel = false;
+      try {
+        const modelResponse = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(12000) });
+        if (!modelResponse.ok) return json({ error: "no_se_pudo_verificar_precio_gratis" }, 503);
+        const modelPayload = await modelResponse.json();
+        const selected = (modelPayload.data ?? []).find((item: any) => item?.id === st.model);
+        freeModel = Boolean(selected &&
+          selected.architecture?.input_modalities?.includes("image") &&
+          (selected.architecture?.output_modalities ?? ["text"]).includes("text") &&
+          selected.pricing?.prompt !== undefined && Number(selected.pricing.prompt) === 0 &&
+          selected.pricing?.completion !== undefined && Number(selected.pricing.completion) === 0);
+      } catch {
+        return json({ error: "no_se_pudo_verificar_precio_gratis" }, 503);
+      }
+      if (!freeModel) return json({ error: "modelo_no_gratuito" }, 400);
+    }
 
     if (!(await throttle(uid, "identify", 30))) return json({ error: "demasiados_intentos" }, 429);
 
@@ -1061,47 +1078,17 @@ Deno.serve(async (req) => {
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
 
-    // Catalog first: do not resolve external websites or spend search credits when JARVIS already has the needed data.
+    // Free mode: the vehicle catalog is consulted, but paid web-search tools are never called.
     let catalog: any = await lookupCatalog(candidates);
-    let brandDomainResolution: any[] = [];
-    let officialResearch: any = {
-      status: "catalog_sufficient",
+    const brandDomainResolution: any[] = [];
+    const officialResearch: any = {
+      status: "free_mode_catalog_only",
       searched: false,
       sources: [],
       saved_rows: 0,
-      note: "La enciclopedia ya contiene datos técnicos citados suficientes para este candidato.",
+      note: "Modo 100% gratuito: se consultó la enciclopedia JARVIS/BAVARIA 360. La búsqueda web externa se omite para evitar cargos; los datos que falten se muestran como no disponibles.",
     };
-    if (useGroq && catalogNeedsResearch(candidates, catalog)) {
-      officialResearch = {
-        status: "skipped_free_provider",
-        searched: false,
-        sources: [],
-        saved_rows: 0,
-        note: "Con Groq gratis solo se consulta la enciclopedia JARVIS; la búsqueda web oficial usa OpenRouter y no se ejecutó.",
-      };
-    } else if (catalogNeedsResearch(candidates, catalog)) {
-      const firstCandidate=candidates[0];
-      const researchCacheKey=[normalizeCatalogName(firstCandidate?.make),normalizeCatalogName(firstCandidate?.model),normalizeCatalogName(firstCandidate?.generation)].join("|");
-      let cachedResearch:any=null;
-      if(body?.force_official_refresh!==true){
-        const {data:cached}=await admin.from("vehicle_research_cache").select("result,status,expires_at").eq("cache_key",researchCacheKey).gt("expires_at",new Date().toISOString()).maybeSingle();
-        cachedResearch=cached??null;
-      }
-      if(cachedResearch){
-        officialResearch={...(cachedResearch.result??{}),status:cachedResearch.status,cached:true,searched:false,note:"Se reutilizó una búsqueda oficial reciente para ahorrar consultas; la enciclopedia se volvió a consultar."};
-        if((officialResearch.saved_rows??0)>0)catalog=await lookupCatalog(candidates);
-      }else{
-        brandDomainResolution=await resolveCandidateOfficialDomains(candidates);
-        catalog=await lookupCatalog(candidates);
-        officialResearch=await runOfficialResearch(apiKey,st.model,candidates,catalog);
-        const cacheResult={sources:arr(officialResearch.sources,12),searched_domains:arr(officialResearch.searched_domains,16),saved_rows:Number(officialResearch.saved_rows??0),saved_versions:Number(officialResearch.saved_versions??0),note:safeText(officialResearch.note,500),brand_domain_resolution:brandDomainResolution};
-        const ttlDays=Number(officialResearch.saved_rows??0)>0?90:14;
-        await admin.from("vehicle_research_cache").upsert({cache_key:researchCacheKey,make:safeText(firstCandidate?.make,80)||"unknown",model:safeText(firstCandidate?.model,120)||"unknown",generation:safeText(firstCandidate?.generation,80)||null,status:safeText(officialResearch.status,80)||"unknown",result:cacheResult,searched_at:new Date().toISOString(),expires_at:new Date(Date.now()+ttlDays*24*60*60*1000).toISOString()},{onConflict:"cache_key"});
-        if((officialResearch.saved_rows??0)>0)catalog=await lookupCatalog(candidates);
-      }
-    }
-    officialResearch = { ...officialResearch, brand_domain_resolution: brandDomainResolution };
-    catalog = { ...catalog, research: officialResearch };
+    catalog = { ...catalog, research: { ...officialResearch, brand_domain_resolution: brandDomainResolution } };
     const identification = {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
@@ -1152,7 +1139,8 @@ Deno.serve(async (req) => {
           provider: providerName,
           model: st.model,
           temperature: 0.1,
-          max_tokens: 1600,
+          max_tokens: useGroq ? null : 1600,
+          max_completion_tokens: useGroq ? 512 : null,
           messages: [
             { role: "system", content: SYSTEM },
             {
