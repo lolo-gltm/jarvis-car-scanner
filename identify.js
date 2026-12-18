@@ -44,27 +44,42 @@
   }
 
   function render(r) {
-    const cs = Array.isArray(r.candidates) ? r.candidates : [];
-    let h = '';
+    const candidates = Array.isArray(r.candidates) ? r.candidates.slice(0, 3) : [];
     const observations = Array.isArray(r.observations) ? r.observations : [];
+    let h = '<section class="result-panel"><div class="result-heading"><span>ANÁLISIS VISUAL JARVIS</span><span>RESULTADO PROBABLE</span></div>';
     if (observations.length) {
-      h += '<div style="margin-bottom:7px"><b>Observaciones:</b> ' + observations.map(esc).join(' · ') + '</div>';
+      h += '<div class="result-observations"><b>Observaciones:</b> ' + observations.map(esc).join(' · ') + '</div>';
     }
-    if (!r.vehicle_visible || !cs.length) {
-      return h + 'No pude identificar un vehículo en estas fotos.' + (r.ask_for ? '<br><b>JARVIS pregunta:</b> ' + esc(r.ask_for) : '');
+    if (!r.vehicle_visible || !candidates.length) {
+      h += '<div class="result-empty">No pude identificar un vehículo con evidencia suficiente.' +
+        (r.ask_for ? '<br><b>JARVIS recomienda:</b> ' + esc(r.ask_for) : ' Probá con una imagen más clara o un ángulo diferente.') + '</div>';
+      if (r.uncertainty) h += '<div class="result-note">' + esc(r.uncertainty) + '</div>';
+      return h + '</section>';
     }
-    cs.forEach((c, i) => {
-      const pct = Math.round(Math.max(0, Math.min(1, Number(c.confidence) || 0)) * 100);
-      const name = [c.make, c.model].filter(Boolean).join(' ');
-      const meta = [c.generation, c.years, c.body].filter(Boolean).join(' · ');
-      h += '<div style="margin-bottom:8px"><b>' + (i + 1) + '. ' + esc(name) + '</b><span class="tag">' + pct + '% PROBABLE</span>' +
-        (meta ? '<br>' + esc(meta) : '') +
-        (c.visual_cues && c.visual_cues.length ? '<br><span style="opacity:.8">Detalles: ' + c.visual_cues.map(esc).join('; ') + '</span>' : '') + '</div>';
+    candidates.forEach((candidate, index) => {
+      const rawConfidence = Number(candidate.confidence);
+      const confidence = Number.isFinite(rawConfidence)
+        ? Math.round(Math.max(0, Math.min(100, rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence)))
+        : null;
+      const name = [candidate.make, candidate.model].filter(Boolean).join(' ');
+      const metadata = [
+        candidate.generation,
+        candidate.year_estimate || candidate.years,
+        candidate.body
+      ].filter(Boolean);
+      const cues = Array.isArray(candidate.visual_cues) ? candidate.visual_cues.filter(Boolean).slice(0, 5) : [];
+      h += '<article class="result-candidate ' + (index === 0 ? 'primary' : '') + '">' +
+        '<div class="result-overline"><span>' + (index === 0 ? 'CANDIDATO PRINCIPAL' : 'ALTERNATIVA ' + index) + '</span>' +
+        (confidence === null ? '' : '<span class="result-score">Estimación IA · ' + confidence + '%</span>') + '</div>' +
+        '<h3>' + esc(name || 'Vehículo sin identificar completamente') + '</h3>' +
+        (metadata.length ? '<div class="result-meta">' + metadata.map(value => '<span class="result-chip">' + esc(value) + '</span>').join('') + '</div>' : '') +
+        (cues.length ? '<p class="result-cues"><b>Rasgos observados:</b> ' + cues.map(esc).join(' · ') + '</p>' : '') +
+        '</article>';
     });
-    if (r.market_note) h += '<div style="opacity:.85;margin-top:5px"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
-    if (r.uncertainty) h += '<div style="opacity:.85;margin-top:5px">' + esc(r.uncertainty) + '</div>';
-    if (r.ask_for) h += '<div style="margin-top:6px"><b>JARVIS pregunta:</b> ' + esc(r.ask_for) + '</div>';
-    h += '<div style="margin-top:6px;opacity:.65;font-size:11px">Reconocimiento visual probable, no confirmado. La versión y el motor exactos requieren más datos (VIN o ficha).</div>';
+    if (r.market_note) h += '<div class="result-note"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
+    if (r.uncertainty) h += '<div class="result-note">' + esc(r.uncertainty) + '</div>';
+    if (r.ask_for) h += '<div class="result-note"><b>Para afinar:</b> ' + esc(r.ask_for) + '</div>';
+    h += '<div class="result-disclaimer">La estimación visual orienta la identificación; no es una probabilidad calibrada. La generación, versión y motorización exactas requieren fuentes o datos adicionales.</div></section>';
     return h;
   }
 
@@ -127,8 +142,8 @@
         throw new Error([ERR[data.error] || data.error, ...details].join(" — "));
       }
       const savedNote = data?.saved
-        ? '<div style="margin-top:7px;color:#9dffcf">✓ Escaneo y fotos guardados en tu historial privado.</div>'
-        : '<div style="margin-top:7px;color:#ffcb74">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
+        ? '<div class="result-save">✓ Escaneo y fotos guardados en tu historial privado.</div>'
+        : '<div class="result-save warning">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
       info.innerHTML = render(data?.result || {}) +
         '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
         savedNote;

@@ -23,7 +23,11 @@
     const heading = node("h3", "scan-title", scan.title || "Escaneo de vehículo");
     const meta = node("p", "scan-meta", formatDate(scan.created_at));
     if (scan.confidence !== null && scan.confidence !== undefined) {
-      meta.textContent += " · " + Math.round(Number(scan.confidence) * 100) + "% probable";
+      const rawConfidence = Number(scan.confidence);
+      if (Number.isFinite(rawConfidence)) {
+        const confidence = Math.round(Math.max(0, Math.min(100, rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence)));
+        meta.textContent += " · " + confidence + "% estimación IA";
+      }
     }
     const model = record.openrouter_response?.model || record.openrouter_request?.model;
     if (model) meta.textContent += " · " + model;
