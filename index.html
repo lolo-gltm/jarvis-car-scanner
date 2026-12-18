@@ -239,9 +239,7 @@ async function loadDetector(){
   }catch(error){
     model=null;
     setStatus('CAPTURA MANUAL',true);
-    if(!caps.length&&!window.JCS_hold){
-      $('info').textContent='La detección automática no está disponible. Podés capturar igualmente la foto completa y dejar que JARVIS analice el vehículo.';
-    }
+    if(!caps.length&&!window.JCS_hold)updInfo();
   }finally{detectorLoading=false}
 }
 async function start(){
@@ -251,6 +249,7 @@ async function start(){
     if(!scannerCore)throw new Error('No se cargó el módulo de captura segura. Recargá la página.');
     p.textContent='Activando cámara…';await startCam();
     $('msg').classList.add('hidden');$('bottom').classList.remove('hidden');
+    if(v.readyState>=2)updInfo();else v.addEventListener('loadeddata',updInfo,{once:true});
     running=true;setStatus('CÁMARA ACTIVA',true);requestAnimationFrame(loop);
     loadDetector();
   }catch(e){
