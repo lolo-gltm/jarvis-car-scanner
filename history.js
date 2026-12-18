@@ -23,6 +23,8 @@
     const heading = node("h3", "scan-title", scan.title || "Escaneo de vehículo");
     const meta = node("p", "scan-meta", formatDate(scan.created_at));
     const model = record.openrouter_response?.model || record.openrouter_request?.model;
+    const provider = record.provider || record.openrouter_request?.provider;
+    if (provider) meta.textContent += " · " + String(provider).toUpperCase();
     if (model) meta.textContent += " · " + model;
     card.append(heading, meta);
 
