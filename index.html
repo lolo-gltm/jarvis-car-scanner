@@ -165,13 +165,47 @@ body{background:radial-gradient(ellipse at 50% 38%,#071b11 0%,#030806 58%,#01030
 }
 @media(prefers-reduced-motion:reduce){#scanGuide{transition:none}}
 
+/* Calidad, galería, estados y ficha técnica */
+.scan-label.qual{top:12px;left:auto;right:12px;color:#c5f8dc}
+.scan-label.qual.warn{color:#ffd48e;border-color:rgba(255,196,115,.35)}
+#bottom .row button{min-width:0}
+#msg .ghost{background:transparent;border:1px solid rgba(45,245,160,.4);color:#dcffed}
+.stages{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:11px}
+.stages li{padding-left:20px;position:relative;color:#6f907f}
+.stages li:before{content:"";position:absolute;left:3px;top:4px;width:8px;height:8px;border-radius:50%;border:1px solid #3b6a53}
+.stages li.done{color:#a6f5c9}.stages li.done:before{background:#39f5a4;border-color:#39f5a4}
+.stages li.active{color:#fff}.stages li.active:before{border-color:#39f5a4;animation:jpulse 1s ease-in-out infinite}
+.stages li.fail{color:#ff9a9a}.stages li.fail:before{background:#ff7a7a;border-color:#ff7a7a}
+@keyframes jpulse{50%{background:#39f5a4;box-shadow:0 0 8px #39f5a4}}
+.sheet{display:grid;gap:8px;margin-top:4px;padding:10px;border:1px solid rgba(57,245,164,.22);border-radius:12px;background:rgba(0,14,9,.7)}
+.sheet-img{margin:0}.sheet-img img{width:100%;max-height:180px;object-fit:cover;border-radius:9px;border:1px solid rgba(57,245,164,.2)}
+.sheet-img figcaption{font-size:9px;color:#86a997;margin-top:3px}
+.sheet-table{width:100%;border-collapse:collapse;font-size:11px}
+.sheet-table th{text-align:left;color:#8ebda2;font-weight:600;padding:5px 6px 5px 0;width:38%;vertical-align:top;border-bottom:1px solid rgba(95,176,132,.12)}
+.sheet-table td{color:#e9fff3;padding:5px 0;border-bottom:1px solid rgba(95,176,132,.12)}
+.sheet-sub{color:#9bcdb1;font:700 9px ui-monospace,monospace;letter-spacing:.14em;margin-top:4px}
+.sheet-version{border:1px solid rgba(95,176,132,.16);border-radius:9px;padding:6px 8px;font-size:11px}
+.sheet-version summary{cursor:pointer;color:#dcffed}
+.sheet-version ul{margin:6px 0;padding-left:16px;display:grid;gap:4px;color:#c0dfce}
+.sheet-empty{margin:0;font-size:11px;color:#c0dfce;line-height:1.5}
+.sheet small,.result-candidate small{color:#86a997}
+.sheet a{color:#7dffc2}
+.dbadge{display:inline-block;padding:1px 5px;border-radius:4px;font:700 8px ui-monospace,monospace;letter-spacing:.08em;vertical-align:1px}
+.dbadge.ok{background:rgba(57,245,164,.16);color:#7dffc2}
+.dbadge.est{background:rgba(255,196,115,.14);color:#ffd48e}
+.dbadge.na{background:rgba(140,160,150,.14);color:#9fb5a9}
+.result-model{margin-top:4px;opacity:.65;font-size:10px}
+.scan-open{margin-top:10px;width:100%;padding:10px 6px;font-size:11px}
+.scan-result{margin-top:10px;font-size:12px}
+@media(max-width:520px){.sheet-table th{width:44%}}
+
 </style>
 </head>
 <body>
 <div id="app">
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
-  <div id="scanGuide" aria-hidden="true"><div class="scan-frame"><span class="scan-corner tl"></span><span class="scan-corner tr"></span><span class="scan-corner bl"></span><span class="scan-corner br"></span><span class="scan-label top">ÁREA DE ESCANEO</span><span class="scan-label bottom">LATERAL · FRENTE · TRASERA</span><span class="scan-center"></span></div></div>
+  <div id="scanGuide" aria-hidden="true"><div class="scan-frame"><span class="scan-corner tl"></span><span class="scan-corner tr"></span><span class="scan-corner bl"></span><span class="scan-corner br"></span><span class="scan-label top">ÁREA DE ESCANEO</span><span class="scan-label qual" id="qual">LUZ — · NITIDEZ —</span><span class="scan-label bottom">LATERAL · FRENTE · TRASERA</span><span class="scan-center"></span></div></div>
   <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
@@ -181,13 +215,16 @@ body{background:radial-gradient(ellipse at 50% 38%,#071b11 0%,#030806 58%,#01030
     <div class="row">
       <button id="bScan">PAUSAR</button>
       <button id="bCap" disabled>CAPTURAR</button>
-      <button id="bFlip">CÁMARA</button>
+      <button id="bGal" type="button">GALERÍA</button>
+      <button id="bFlip" aria-label="Cambiar entre cámara trasera y frontal">CAMBIAR</button>
     </div>
+    <input id="fGal" type="file" accept="image/*" multiple hidden>
   </div>
   <div id="msg">
     <h1>JARVIS</h1>
     <p id="msgp">Escáner de automóviles. La cámara se activa cuando iniciás. La detección automática es auxiliar: podés capturar incluso si no reconoce el vehículo.</p>
     <button id="bStart">INICIAR ESCÁNER</button>
+    <button id="bStartGal" class="ghost" type="button">ELEGIR FOTO DE LA GALERÍA</button>
   </div>
 </div>
 
@@ -258,7 +295,7 @@ const v=$('v'),c=$('c'),ctx=c.getContext('2d');
 const VEH=new Set(['car','truck','bus']);
 const ES={car:'Automóvil',truck:'Camioneta/Camión',bus:'Bus'};
 const MAX_CAPS=4;
-let model=null,stream=null,facing='environment',running=false,detecting=false,detectorLoading=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
+let lastQ=0,model=null,stream=null,facing='environment',running=false,detecting=false,detectorLoading=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
 window.JCS_captures=caps;
 
 function setStatus(t,on){$('st').textContent=t;$('dot').classList.toggle('off',!on)}
@@ -308,7 +345,8 @@ async function start(){
     running=true;setStatus('CÁMARA ACTIVA',true);requestAnimationFrame(loop);
     loadDetector();
   }catch(e){
-    p.textContent='Error: '+(e.name==='NotAllowedError'?'permiso de cámara denegado. Habilitalo en los ajustes del sitio de Chrome.':e.message);
+    p.textContent='Error: '+(e.name==='NotAllowedError'?'permiso de cámara denegado. Habilitalo en los ajustes del sitio de Chrome, o usá una foto de la galería.':e.message);
+    if($('msg').classList.contains('hidden')){$('info').textContent=p.textContent;$('bScan').textContent='USAR CÁMARA'}
     b.disabled=false;b.textContent='REINTENTAR';
   }
 }
@@ -341,8 +379,32 @@ async function loop(t){
     }finally{detecting=false}
   }
   if(v.readyState>=2)draw();
+  if(v.readyState>=2&&t-lastQ>800){lastQ=t;liveQuality()}
   const n=performance.now();
   if(n-fpsT>1000){$('fps').textContent=frames+' FPS · '+dets.length+' VEH';frames=0;fpsT=n}
+}
+const qc=document.createElement('canvas');qc.width=96;qc.height=72;
+const qctx=qc.getContext('2d',{willReadFrequently:true});
+function measure(src,sw,sh){
+  try{
+    const k=Math.min(96/sw,72/sh),w=Math.max(8,Math.round(sw*k)),h=Math.max(8,Math.round(sh*k));
+    qctx.drawImage(src,0,0,sw,sh,0,0,w,h);
+    return scannerCore.imageQuality(qctx.getImageData(0,0,w,h).data,w,h);
+  }catch(_){return null}
+}
+function qualityText(q){
+  if(!q)return '';
+  const tips=[];
+  if(q.light==='baja')tips.push('poca luz');
+  if(q.light==='excesiva')tips.push('demasiada luz o contraluz');
+  if(q.focus==='borrosa')tips.push('imagen borrosa');
+  return tips.join(' y ');
+}
+function liveQuality(){
+  const q=measure(v,v.videoWidth,v.videoHeight);if(!q)return;
+  const el=$('qual');
+  el.textContent='LUZ '+(q.light==='ok'?'OK':q.light.toUpperCase())+' · '+q.focus.toUpperCase();
+  el.classList.toggle('warn',!q.ok);
 }
 function corners(x,y,w,h,l){
   ctx.beginPath();
@@ -425,7 +487,8 @@ $('bCap').onclick=()=>{
     window.lastCap=url;
     window.JCS_captures=caps;
     refreshCaptureUI();
-    $('info').textContent='Foto completa '+caps.length+' de '+MAX_CAPS+' guardada solo en memoria temporal. Las fotos se envían únicamente cuando tocás IDENTIFICAR CON JARVIS.';
+    const warn=qualityText(measure(cv,cv.width,cv.height));
+    $('info').textContent='Foto '+caps.length+' de '+MAX_CAPS+' guardada solo en memoria temporal. '+(warn?'⚠ Atención: '+warn+'. Podés usarla igual o sacar otra. ':'')+'Se envía únicamente cuando tocás IDENTIFICAR CON JARVIS.';
     window.JCS_hold=true;
   }catch(error){
     $('info').textContent='No pude preparar la foto: '+(error?.message||'error de captura');
@@ -440,11 +503,48 @@ $('bClear').onclick=()=>{
   updInfo();
   $('info').textContent='Fotos borradas de la memoria temporal del escáner.';
 };
+function loadFile(file){
+  return new Promise((res,rej)=>{
+    if(!file||!/^image\//.test(file.type))return rej(new Error('El archivo no es una imagen'));
+    const url=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{
+      try{
+        const size=scannerCore.imageSize(im.naturalWidth,im.naturalHeight,1600);
+        const cv=document.createElement('canvas');cv.width=size.width;cv.height=size.height;
+        cv.getContext('2d',{alpha:false}).drawImage(im,0,0,cv.width,cv.height);
+        res({url:cv.toDataURL('image/jpeg',0.86),warn:qualityText(measure(cv,cv.width,cv.height))});
+      }catch(e){rej(e)}finally{URL.revokeObjectURL(url)}
+    };
+    im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('No pude abrir la imagen'))};
+    im.src=url;
+  });
+}
+$('bGal').onclick=()=>{if(caps.length>=MAX_CAPS){$('info').textContent='Ya hay 4 fotos. Borrá alguna para agregar otra.';return}$('fGal').click()};
+$('fGal').onchange=async e=>{
+  const files=Array.from(e.target.files||[]).slice(0,MAX_CAPS-caps.length);e.target.value='';
+  if(!files.length)return;
+  window.JCS_hold=true;
+  const warns=[];let added=0;
+  for(const f of files){
+    try{const r=await loadFile(f);caps.push(r.url);window.lastCap=r.url;added++;if(r.warn)warns.push('foto '+caps.length+': '+r.warn)}
+    catch(err){warns.push(f.name+': '+err.message)}
+  }
+  window.JCS_captures=caps;refreshCaptureUI();
+  $('info').textContent=added+' foto(s) de la galería agregadas ('+caps.length+'/'+MAX_CAPS+'). '+(warns.length?'⚠ '+warns.join(' · ')+'. ':'')+'Tocá IDENTIFICAR CON JARVIS cuando quieras.';
+};
+$('bStartGal').onclick=()=>{
+  $('msg').classList.add('hidden');$('bottom').classList.remove('hidden');
+  $('bScan').textContent='USAR CÁMARA';setStatus('MODO GALERÍA',false);
+  $('info').textContent='Modo galería: elegí una o más fotos del mismo vehículo. Una vista lateral alcanza para intentar la identificación.';
+  refreshCaptureUI();$('fGal').click();
+};
 $('bScan').onclick=()=>{
+  if(!stream){$('bScan').textContent='PAUSAR';start();return}
   running=!running;$('bScan').textContent=running?'PAUSAR':'REANUDAR';
   if(running){v.play();setStatus('ESCANEANDO',true);requestAnimationFrame(loop)}else{v.pause();setStatus('PAUSADO',false)}
 };
 $('bFlip').onclick=async()=>{
+  if(!stream){$('bScan').textContent='PAUSAR';start();return}
   const previousFacing=facing;
   facing=facing==='environment'?'user':'environment';
   try{await startCam();updInfo()}

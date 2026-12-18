@@ -43,10 +43,75 @@
     });
   }
 
+  const isUrl = u => /^https:\/\//i.test(String(u || ''));
+  const link = (u, label) => isUrl(u) ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(label || 'fuente') + '</a>' : '';
+  const badge = kind => '<span class="dbadge ' + kind + '">' + ({ ok: 'CONFIRMADO', est: 'ESTIMADO', na: 'NO DISPONIBLE' }[kind]) + '</span>';
+  const fmt = (v, unit) => (v === null || v === undefined || v === '') ? '' : esc(v) + (unit ? ' ' + esc(unit) : '');
+  const yearsOf = g => [g.start_year, g.end_year || (g.start_year ? 'presente' : '')].filter(Boolean).join('–');
+
+  // Ficha técnica: solo datos del catálogo con fuente se marcan como confirmados.
+  function renderSheet(catalog, candidate) {
+    const matches = Array.isArray(catalog?.matches) ? catalog.matches : [];
+    const m = matches[0];
+    let h = '<section class="sheet"><div class="result-heading"><span>FICHA TÉCNICA</span><span>ENCICLOPEDIA JARVIS</span></div>';
+    if (!m) {
+      h += '<p class="sheet-empty">' + badge('na') + ' Este vehículo todavía no está en la enciclopedia JARVIS. Los datos de arriba son la estimación visual de la IA.</p>';
+      const research = catalog?.research;
+      if (research?.note) h += '<p class="result-note">' + esc(research.note) + '</p>';
+      return h + '</section>';
+    }
+    const img = (m.bavaria360?.records || []).flatMap(r => r.images || []).find(i => i.publishable && isUrl(i.image_url));
+    if (img) {
+      h += '<figure class="sheet-img"><img src="' + esc(img.image_url) + '" alt="' + esc(m.candidate) + '" loading="lazy" referrerpolicy="no-referrer">' +
+        '<figcaption>' + [img.author && 'Autor: ' + esc(img.author), img.license && esc(img.license), link(img.source_page || img.source_url, 'origen')].filter(Boolean).join(' · ') + '</figcaption></figure>';
+    }
+    const rows = [];
+    const row = (k, v, kind, src) => rows.push('<tr><th>' + esc(k) + '</th><td>' + (v || '—') + ' ' + badge(v ? kind : 'na') + (src ? ' <small>' + src + '</small>' : '') + '</td></tr>');
+    row('Marca', esc(m.brand?.name) + (m.brand?.country ? ' · ' + esc(m.brand.country) : ''), 'ok');
+    row('Modelo', esc(m.model?.name) + (m.model?.segment ? ' · ' + esc(m.model.segment) : ''), m.model?.source_url ? 'ok' : 'est', link(m.model?.source_url, m.model?.source_name || 'fuente'));
+    const gens = Array.isArray(m.generations) ? m.generations : [];
+    const g = m.status === 'generation_match' || m.status === 'technical_data_available'
+      ? (gens.find(x => String(x.code || '').toLowerCase() === String(candidate?.generation || '').toLowerCase()) || gens[0]) : null;
+    if (g) {
+      row('Generación', esc([g.code, g.name].filter(Boolean).join(' · ')), g.source_url ? 'ok' : 'est', link(g.source_url, g.source_name || 'fuente'));
+      row('Años de fabricación', esc(yearsOf(g)), g.source_url ? 'ok' : 'est');
+      row('Carrocería', esc((g.body_styles || []).join(', ')), g.source_url ? 'ok' : 'est');
+    } else {
+      row('Generación', esc(candidate?.generation || ''), 'est');
+      if (gens.length) h += '<p class="result-note"><b>Generaciones registradas:</b> ' + gens.map(x => esc([x.code, yearsOf(x)].filter(Boolean).join(' '))).join(' · ') + '</p>';
+    }
+    h += '<table class="sheet-table">' + rows.join('') + '</table>';
+    const versions = Array.isArray(m.versions) ? m.versions : [];
+    if (versions.length) {
+      h += '<div class="sheet-sub">VERSIONES Y MOTORES REGISTRADOS</div><p class="result-note">Datos por versión: no son específicos de este auto hasta confirmar la versión exacta (VIN o insignia).</p>';
+      versions.slice(0, 6).forEach(v => {
+        const engines = (v.engines || []).map(e => {
+          const parts = [e.name || e.code, e.configuration, e.displacement_cc && e.displacement_cc + ' cm³', e.fuel, e.aspiration, e.hybrid_type,
+            e.power_hp && e.power_hp + ' CV', e.power_kw && e.power_kw + ' kW', e.torque_nm && e.torque_nm + ' Nm'].filter(Boolean).map(esc).join(' · ');
+          return '<li>' + parts + ' ' + badge(e.source_url ? 'ok' : 'est') + (e.source_url ? ' <small>' + link(e.source_url, e.source_name || 'fuente') + '</small>' : '') + (e.market ? ' <small>Mercado: ' + esc(e.market) + '</small>' : '') + '</li>';
+        }).join('');
+        const specs = (v.specs || []).filter(x => x.value !== null && x.value !== '').slice(0, 14).map(x =>
+          '<li>' + esc(x.field) + ': ' + fmt(x.value, x.unit) + ' ' + badge(x.source_url ? 'ok' : 'est') + (x.market ? ' <small>' + esc(x.market) + '</small>' : '') + (x.source_url ? ' <small>' + link(x.source_url, x.source_name || 'fuente') + '</small>' : '') + '</li>').join('');
+        h += '<details class="sheet-version"><summary>' + esc(v.name) + (v.years ? ' · ' + esc(v.years) : '') + (v.market ? ' · ' + esc(v.market) : '') + '</summary>' +
+          (engines ? '<ul>' + engines + '</ul>' : '<p class="result-note">' + badge('na') + ' Sin motores registrados.</p>') +
+          (specs ? '<ul>' + specs + '</ul>' : '') + (v.source_url ? '<small>' + link(v.source_url, v.source_name || 'fuente de la versión') + '</small>' : '') + '</details>';
+      });
+    } else {
+      h += '<p class="result-note">' + badge('na') + ' Motor, potencia, torque, transmisión, tracción y prestaciones: todavía sin datos con fuente en la enciclopedia para esta generación.</p>';
+    }
+    const legacy = m.bavaria360;
+    if (legacy?.records?.length) {
+      h += '<details class="sheet-version"><summary>' + esc(legacy.source) + ' · ' + legacy.records.length + ' registro(s)</summary><p class="result-note">' + esc(legacy.note || '') + '</p><ul>' +
+        legacy.records.slice(0, 8).map(r => '<li>' + esc([r.name, r.years].filter(Boolean).join(' · ')) + ' ' + badge(r.source_verified ? 'ok' : 'est') + (r.source_url ? ' <small>' + link(r.source_url, r.source_name || 'fuente') + '</small>' : '') + '</li>').join('') + '</ul></details>';
+    }
+    if (catalog?.note) h += '<p class="result-disclaimer">' + esc(catalog.note) + '</p>';
+    return h + '</section>';
+  }
+
   function render(r) {
     const candidates = Array.isArray(r.candidates) ? r.candidates.slice(0, 3) : [];
     const observations = Array.isArray(r.observations) ? r.observations : [];
-    let h = '<section class="result-panel"><div class="result-heading"><span>ANÁLISIS VISUAL JARVIS</span><span>RESULTADO PROBABLE</span></div>';
+    let h = '<section class="result-panel"><div class="result-heading"><span>ANÁLISIS VISUAL JARVIS</span><span>' + (r.confirmed ? 'CONFIRMADO' : 'IDENTIFICACIÓN PROBABLE') + '</span></div>';
     if (observations.length) {
       h += '<div class="result-observations"><b>Observaciones:</b> ' + observations.map(esc).join(' · ') + '</div>';
     }
@@ -57,33 +122,57 @@
       return h + '</section>';
     }
     candidates.forEach((candidate, index) => {
-      const rawConfidence = Number(candidate.confidence);
-      const confidence = Number.isFinite(rawConfidence)
-        ? Math.round(Math.max(0, Math.min(100, rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence)))
-        : null;
+      const brandOnly = candidate.make && !candidate.model;
       const name = [candidate.make, candidate.model].filter(Boolean).join(' ');
       const metadata = [
-        candidate.generation,
-        candidate.year_estimate || candidate.years,
+        candidate.generation && 'Generación estimada: ' + candidate.generation,
+        candidate.year_estimate ? 'Año probable: ' + candidate.year_estimate : (candidate.years && 'Producción: ' + candidate.years),
         candidate.body
       ].filter(Boolean);
       const cues = Array.isArray(candidate.visual_cues) ? candidate.visual_cues.filter(Boolean).slice(0, 5) : [];
+      const trims = Array.isArray(candidate.trim_options) ? candidate.trim_options.filter(t => t && t.name).slice(0, 2) : [];
+      const engines = Array.isArray(candidate.engine_options) ? candidate.engine_options.filter(e => e && e.engine).slice(0, 2) : [];
       h += '<article class="result-candidate ' + (index === 0 ? 'primary' : '') + '">' +
-        '<div class="result-overline"><span>' + (index === 0 ? 'CANDIDATO PRINCIPAL' : 'ALTERNATIVA ' + index) + '</span>' +
-        (confidence === null ? '' : '<span class="result-score">Estimación IA · ' + confidence + '%</span>') + '</div>' +
+        '<div class="result-overline"><span>' + (index === 0 ? 'CANDIDATO PRINCIPAL' : 'ALTERNATIVA ' + index) + '</span><span class="result-score">ESTIMACIÓN VISUAL</span></div>' +
         '<h3>' + esc(name || 'Vehículo sin identificar completamente') + '</h3>' +
+        (brandOnly ? '<p class="result-note">Solo se reconoce la marca; el modelo no se puede determinar con esta foto.</p>' : '') +
         (metadata.length ? '<div class="result-meta">' + metadata.map(value => '<span class="result-chip">' + esc(value) + '</span>').join('') + '</div>' : '') +
-        (cues.length ? '<p class="result-cues"><b>Rasgos observados:</b> ' + cues.map(esc).join(' · ') + '</p>' : '') +
+        (cues.length ? '<p class="result-cues"><b>' + (index === 0 ? 'Rasgos que lo respaldan:' : 'Por qué podría ser este:') + '</b> ' + cues.map(esc).join(' · ') + '</p>' : '') +
+        (trims.length ? '<p class="result-cues"><b>Versión' + (candidate.trim_confident ? ' (insignia visible):' : ' posible:') + '</b> ' + trims.map(t => esc(t.name) + (t.how_to_tell ? ' <small>(' + esc(t.how_to_tell) + ')</small>' : '')).join(' · ') + '</p>' : '') +
+        (engines.length ? '<p class="result-cues"><b>Motorización probable:</b> ' + engines.map(e => esc(e.engine) + (e.note ? ' <small>(' + esc(e.note) + ')</small>' : '')).join(' · ') + '</p>' : '') +
         '</article>';
     });
     if (r.market_note) h += '<div class="result-note"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
     if (r.uncertainty) h += '<div class="result-note">' + esc(r.uncertainty) + '</div>';
     if (r.ask_for) h += '<div class="result-note"><b>Para afinar:</b> ' + esc(r.ask_for) + '</div>';
-    h += '<div class="result-disclaimer">La estimación visual orienta la identificación; no es una probabilidad calibrada. La generación, versión y motorización exactas requieren fuentes o datos adicionales.</div></section>';
+    if (r.catalog) h += renderSheet(r.catalog, candidates[0]);
+    h += '<div class="result-disclaimer">La identificación visual es una estimación, no una probabilidad calibrada. La versión y motorización exactas se confirman con VIN, insignias o documentación.</div></section>';
     return h;
   }
+  window.JCS_renderResult = render;
+
+  // Estados reales del análisis: cada paso se marca solo cuando ocurre.
+  const STEPS = ['Preparando imagen', 'Analizando características (IA)', 'Comparando candidatos', 'Consultando enciclopedia', 'Preparando ficha técnica', 'Resultado'];
+  function stages(done, active, failed) {
+    return '<ol class="stages">' + STEPS.map((label, i) => {
+      const cls = i < done ? 'done' : i === active ? (failed ? 'fail' : 'active') : '';
+      return '<li class="' + cls + '">' + esc(label) + (i === 1 && active === 1 && !failed ? ' <small>· en el servidor, incluye pasos 2–4</small>' : '') + '</li>';
+    }).join('') + '</ol>';
+  }
+
+  async function fingerprint(list) {
+    try {
+      const buf = new TextEncoder().encode(list.join('|'));
+      const d = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(d)).map(b => b.toString(16).padStart(2, '0')).join('');
+    } catch (_) { return null; }
+  }
+  let busy = false;
+  const done = new Map(); // huella de fotos -> HTML del resultado (evita escaneos duplicados)
+  const retryUntil = { t: 0 };
 
   async function run() {
+    if (busy) return; // evita dobles solicitudes por un mismo toque
     const info = $('info'), btn = $('bId');
     let keepErrorVisible = false;
     const sb = window.JCS_sb;
@@ -92,20 +181,33 @@
       info.textContent = 'Falta conectar Supabase (config.js).';
       return;
     }
+    const wait = Math.ceil((retryUntil.t - Date.now()) / 1000);
+    if (wait > 0) {
+      window.JCS_hold = true;
+      info.innerHTML = '<span style="color:#ffcb74">El proveedor pidió esperar. Reintentá en ' + wait + ' segundos.</span>';
+      return;
+    }
 
     const selectedImages = Array.isArray(window.JCS_captures) && window.JCS_captures.length
       ? window.JCS_captures.slice(0, 4)
       : (window.lastCap ? [window.lastCap] : []);
     if (!selectedImages.length) {
       window.JCS_hold = false;
-      info.textContent = 'Primero capturá un vehículo.';
+      info.textContent = 'Primero capturá o elegí una foto del vehículo.';
       return;
     }
 
+    busy = true;
     btn.disabled = true;
     window.JCS_hold = true;
-    info.textContent = 'JARVIS analizando ' + selectedImages.length + ' foto(s)…';
+    info.innerHTML = stages(0, 0);
     try {
+      const fp = await fingerprint(selectedImages);
+      if (fp && done.has(fp)) {
+        info.innerHTML = done.get(fp) + '<div class="result-save">Estas mismas fotos ya se analizaron: se muestra el resultado anterior sin consultar de nuevo a la IA.</div>';
+        keepErrorVisible = true;
+        return;
+      }
       const auth = await sb.auth.getSession();
       if (auth.error) throw auth.error;
       const session = auth.data?.session;
@@ -115,49 +217,44 @@
       }
 
       const imgs = await Promise.all(selectedImages.map(src => downscale(src)));
+      info.innerHTML = stages(1, 1);
       const { data, error } = await sb.functions.invoke('identify', { body: { images: imgs } });
+      const fail = (code, status, message, retry) => {
+        if (retry) retryUntil.t = Date.now() + retry * 1000;
+        const details = [];
+        if (status) details.push('HTTP ' + status);
+        if (retry) details.push('Reintentá en ' + Math.ceil(retry) + ' segundos');
+        if (message && status !== 429) details.push(message);
+        return new Error([ERR[code] || code, ...details].join(' — '));
+      };
       if (error) {
-        let m = error.message;
-        let providerMessage = "";
-        let providerStatus = null;
-        let retryAfterSeconds = null;
-        try {
-          const j = await error.context.json();
-          m = j.error || m;
-          providerMessage = j.provider_message || "";
-          providerStatus = j.provider_status || null;
-          retryAfterSeconds = Number(j.retry_after_seconds) || null;
-        } catch (_) {}
-        const details = [];
-        if (providerStatus) details.push("HTTP " + providerStatus);
-        if (retryAfterSeconds) details.push("Reintentá en " + retryAfterSeconds + " segundos");
-        if (providerMessage && providerStatus !== 429) details.push(providerMessage);
-        throw new Error([ERR[m] || m, ...details].join(" — "));
+        let j = {};
+        try { j = await error.context.json(); } catch (_) {}
+        throw fail(j.error || error.message, j.provider_status, j.provider_message, Number(j.retry_after_seconds) || null);
       }
-      if (data && data.error) {
-        const details = [];
-        if (data.provider_status) details.push("HTTP " + data.provider_status);
-        if (data.retry_after_seconds) details.push("Reintentá en " + Math.ceil(Number(data.retry_after_seconds)) + " segundos");
-        if (data.provider_message && data.provider_status !== 429) details.push(data.provider_message);
-        throw new Error([ERR[data.error] || data.error, ...details].join(" — "));
-      }
+      if (data && data.error) throw fail(data.error, data.provider_status, data.provider_message, Number(data.retry_after_seconds) || null);
+      info.innerHTML = stages(4, 4);
+      const r = data?.result || {};
       const savedNote = data?.saved
         ? '<div class="result-save">✓ Escaneo y fotos guardados en tu historial privado.</div>'
         : '<div class="result-save warning">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
-      info.innerHTML = render(data?.result || {}) +
-        '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
-        savedNote;
-      // Keep the AI result visible. The live camera detector also writes to #info
-      // on every frame; release this hold only when the user captures/selects again.
+      const html = render(r) +
+        '<div class="result-model">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + (data?.photos || imgs.length) +
+        (data?.photos_captured > data?.photos ? ' de ' + data.photos_captured + ' (límite del proveedor)' : '') + '</div>';
+      if (fp) done.set(fp, html);
+      info.innerHTML = html + savedNote;
+      info.scrollTop = 0;
+      // Mantener visible el resultado: el detector en vivo no lo pisa hasta nueva captura.
       keepErrorVisible = true;
       if (data?.saved && typeof window.JCS_refreshHistory === 'function') window.JCS_refreshHistory();
     } catch (e) {
       keepErrorVisible = true;
       const message = esc(e.message || 'Error inesperado').replace(/\r?\n/g, '<br>');
       info.innerHTML = '<span style="color:#ff7a7a">' + message + '</span>' +
-        '<div style="margin-top:6px;color:#ffcb74;font-size:11px">El error queda visible hasta que vuelvas a seleccionar o capturar el vehículo.</div>';
+        '<div style="margin-top:6px;color:#ffcb74;font-size:11px">Tus fotos siguen cargadas: podés volver a tocar IDENTIFICAR cuando quieras.</div>';
     } finally {
       window.JCS_hold = keepErrorVisible;
+      busy = false;
       btn.disabled = false;
     }
   }

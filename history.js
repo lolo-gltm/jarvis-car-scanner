@@ -22,13 +22,6 @@
     const card = node("article", "scan-card");
     const heading = node("h3", "scan-title", scan.title || "Escaneo de vehículo");
     const meta = node("p", "scan-meta", formatDate(scan.created_at));
-    if (scan.confidence !== null && scan.confidence !== undefined) {
-      const rawConfidence = Number(scan.confidence);
-      if (Number.isFinite(rawConfidence)) {
-        const confidence = Math.round(Math.max(0, Math.min(100, rawConfidence <= 1 ? rawConfidence * 100 : rawConfidence)));
-        meta.textContent += " · " + confidence + "% estimación IA";
-      }
-    }
     const model = record.openrouter_response?.model || record.openrouter_request?.model;
     if (model) meta.textContent += " · " + model;
     card.append(heading, meta);
@@ -64,6 +57,19 @@
       card.append(gallery);
     } else if (scan.photo_paths?.length) {
       card.append(node("p", "scan-warning", "Las fotos están guardadas, pero no se pudieron generar sus enlaces temporales."));
+    }
+
+    if (typeof window.JCS_renderResult === "function" && (candidates.length || identification.catalog)) {
+      const open = node("button", "scan-open", "ABRIR FICHA");
+      open.type = "button";
+      const view = node("div", "scan-result hidden");
+      open.addEventListener("click", () => {
+        // Se reconstruye desde el registro guardado: no se vuelve a consultar la IA.
+        if (!view.dataset.ready) { view.innerHTML = window.JCS_renderResult(identification); view.dataset.ready = "1"; }
+        const hidden = view.classList.toggle("hidden");
+        open.textContent = hidden ? "ABRIR FICHA" : "CERRAR FICHA";
+      });
+      card.append(open, view);
     }
 
     const details = node("details", "scan-details");
