@@ -907,7 +907,9 @@ Deno.serve(async (req) => {
     if (!(await throttle(uid, "identify", 30))) return json({ error: "demasiados_intentos" }, 429);
 
     const apiKey = await decrypt(st.openrouter_key_enc);
-    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    let r: Response;
+    try {
+      r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -933,7 +935,16 @@ Deno.serve(async (req) => {
           },
         ],
       }),
-    });
+      signal: AbortSignal.timeout(45_000),
+      });
+    } catch (requestError) {
+      const requestErrorName = (requestError as Error)?.name;
+      if (requestErrorName === "TimeoutError" || requestErrorName === "AbortError") {
+        return json({ error: "openrouter_timeout" }, 504);
+      }
+      console.error("openrouter request unavailable:", requestErrorName || "unknown");
+      return json({ error: "openrouter_error" }, 502);
+    }
 
     if (!r.ok) {
       const map: Record<number, string> = {
