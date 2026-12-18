@@ -754,7 +754,12 @@ Esquema:
       },
       body: JSON.stringify({
         model,
-        provider: { data_collection: "deny" },
+        provider: {
+          only: ["google-vertex"],
+          allow_fallbacks: false,
+          data_collection: "deny",
+          max_price: { prompt: 0.8, completion: 4 },
+        },
         temperature: 0.1,
         max_tokens: 2600,
         max_tool_calls: 3,
@@ -918,7 +923,12 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: st.model,
-        provider: { data_collection: "deny" },
+        provider: {
+          only: ["google-vertex"],
+          allow_fallbacks: false,
+          data_collection: "deny",
+          max_price: { prompt: 0.8, completion: 4 },
+        },
         temperature: 0.1,
         max_tokens: 1600,
         messages: [
