@@ -30,7 +30,7 @@ test("no amplía fotografías pequeñas", () => {
 });
 
 test("rechaza dimensiones de imagen inválidas", () => {
-  assert.throws(() => core.imageSize(0, 480), RangeError);
-  assert.throws(() => core.imageSize(640, Number.NaN), RangeError);
-  assert.throws(() => core.imageSize(640, 480, -1), RangeError);
+  assert.throws(() => core.imageSize(0, 480), error => error?.name === "RangeError");
+  assert.throws(() => core.imageSize(640, Number.NaN), error => error?.name === "RangeError");
+  assert.throws(() => core.imageSize(640, 480, -1), error => error?.name === "RangeError");
 });
