@@ -937,10 +937,28 @@ Deno.serve(async (req) => {
       const map: Record<number, string> = {
         401: "clave_invalida_en_openrouter",
         402: "saldo_insuficiente",
+        404: "modelo_no_disponible_en_openrouter",
         429: "limite_openrouter",
       };
-      console.error("openrouter status:", r.status);
-      return json({ error: map[r.status] ?? "openrouter_error" }, 502);
+      let providerMessage = "";
+      try {
+        const errorPayload = await r.json();
+        providerMessage = safeText(
+          errorPayload?.error?.message ?? errorPayload?.message ?? errorPayload?.error ?? "",
+          320,
+        );
+      } catch {
+        providerMessage = "OpenRouter no devolvió un detalle legible.";
+      }
+      providerMessage = providerMessage
+        .replace(/sk-or-[A-Za-z0-9_-]+/gi, "[redactado]")
+        .replace(/Bearer\\s+\\S+/gi, "Bearer [redactado]");
+      console.error("openrouter request failed:", r.status, providerMessage);
+      return json({
+        error: map[r.status] ?? "openrouter_error",
+        provider_status: r.status,
+        provider_message: providerMessage,
+      }, 502);
     }
 
     const j = await r.json();
