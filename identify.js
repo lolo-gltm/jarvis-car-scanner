@@ -6,6 +6,7 @@
     sin_clave: 'Falta tu clave de OpenRouter. Cargala en ⚙.',
     sin_clave_groq: 'Falta tu clave de Groq. Cargala en ⚙.',
     clave_invalida_en_groq: 'Groq rechazó tu clave. Volvé a cargarla en ⚙.',
+    groq_pedido_grande: 'La consulta pidió una respuesta más larga de lo que permite el plan gratis de Groq. Probá de nuevo.',
     limite_groq: 'Llegaste al límite gratis de Groq por ahora. Esperá un momento y probá de nuevo.',
     groq_timeout: 'Groq tardó demasiado. Revisá tu conexión y volvé a intentarlo.',
     groq_error: 'Groq devolvió un error. Probá de nuevo en un momento.',

@@ -935,7 +935,8 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             model: st.model,
             temperature: 0.1,
-            max_completion_tokens: 1600,
+            // El plan gratis de Groq permite 1000 tokens de salida por minuto para este modelo.
+            max_completion_tokens: 900,
             reasoning_effort: "none",
             response_format: { type: "json_object" },
             messages: chatMessages,
@@ -986,6 +987,9 @@ Deno.serve(async (req) => {
         413: "imagen_invalida",
         429: "limite_groq",
       };
+      if (r.status === 429 && /request too large/i.test(groqMessage)) {
+        return json({ error: "groq_pedido_grande", provider_status: r.status, provider_message: groqMessage }, 502);
+      }
       return json({ error: groqMap[r.status] ?? "groq_error", provider_status: r.status, provider_message: groqMessage }, 502);
     }
 
