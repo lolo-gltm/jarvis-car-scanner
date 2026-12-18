@@ -6,6 +6,7 @@
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "Fecha no disponible" : date.toLocaleString("es-AR");
   };
+  let historyRequestId = 0;
   const node = (tag, className, text) => {
     const element = document.createElement(tag);
     if (className) element.className = className;
@@ -95,6 +96,7 @@
   }
 
   async function loadHistory() {
+    const requestId = ++historyRequestId;
     const sb = window.JCS_sb;
     const list = $("historyList");
     const status = $("historyStatus");
@@ -110,6 +112,7 @@
     try {
       const { data: auth, error: authError } = await sb.auth.getSession();
       if (authError) throw authError;
+      if (requestId !== historyRequestId) return;
       if (!auth?.session) {
         status.textContent = "Iniciá sesión desde Configuración para consultar tu historial privado.";
         showConfigAction(true);
@@ -123,6 +126,7 @@
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
+      if (requestId !== historyRequestId) return;
 
       if (!scans?.length) {
         status.textContent = "Todavía no hay escaneos guardados. Cuando identifiques un auto, aparecerá acá con sus fotos.";
@@ -138,9 +142,11 @@
             .createSignedUrl(path, 3600);
           return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
         }));
+        if (requestId !== historyRequestId) return;
         list.append(buildCard(scan, signedPhotos.filter(Boolean)));
       }
     } catch (error) {
+      if (requestId !== historyRequestId) return;
       status.textContent = "No pude cargar el historial: " + (error?.message || "error desconocido");
     }
   }
