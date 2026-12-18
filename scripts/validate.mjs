@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const files = ["config.js", "settings.js", "identify.js", "history.js", "sw.js"];
+const files = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "sw.js"];
 const errors = [];
 
 for (const file of files) {
@@ -32,6 +32,12 @@ try {
   for (const required of ["config.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
     if (!html.includes(required)) errors.push("index.html: falta referencia a " + required);
   }
+  const ids = [...html.matchAll(/\\sid=["']([^"']+)["']/g)].map((match) => match[1]);
+  const duplicates = [...new Set(ids.filter((id,index) => ids.indexOf(id)!==index))];
+  if (duplicates.length) errors.push("index.html: IDs duplicados: " + duplicates.join(", "));
+  if (!html.includes("scannerCore.canCapture") || !html.includes("drawImage(v,0,0,v.videoWidth")) {
+    errors.push("index.html: la captura debe conservar la foto completa y no depender del detector");
+  }
   for (const elementId of ["bHistory", "history", "historyList", "historyClose"]) {
     if (!html.includes('id="' + elementId + '"')) errors.push("index.html: falta elemento " + elementId);
   }
@@ -51,7 +57,7 @@ try {
 }
 
 try {
-  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "index.html"];
+  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
   for (const file of publicFiles) {
     const source = await readFile(file, "utf8");
     if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
