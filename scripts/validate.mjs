@@ -32,7 +32,7 @@ try {
   for (const required of ["config.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
     if (!html.includes(required)) errors.push("index.html: falta referencia a " + required);
   }
-  const ids = [...html.matchAll(/\\sid=["']([^"']+)["']/g)].map((match) => match[1]);
+  const ids = [...html.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]);
   const duplicates = [...new Set(ids.filter((id,index) => ids.indexOf(id)!==index))];
   if (duplicates.length) errors.push("index.html: IDs duplicados: " + duplicates.join(", "));
   if (!html.includes("scannerCore.canCapture") || !html.includes("drawImage(v,0,0,v.videoWidth")) {
@@ -57,6 +57,13 @@ try {
 }
 
 try {
+  const identifyBackend = await readFile("supabase/functions/identify/index.ts", "utf8");
+  if (/await\s+runOfficialResearch\s*\(/.test(identifyBackend)) errors.push("identify backend: búsqueda externa facturable activa en modo gratuito");
+  if (!identifyBackend.includes("max_price: { prompt: 0, completion: 0 }")) errors.push("identify backend: falta el límite de precio cero de OpenRouter");
+
+  const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
+  if (!settingsBackend.includes("Number(m.pricing.prompt) === 0") || !settingsBackend.includes("Number(m.pricing.completion) === 0")) errors.push("settings backend: la lista no está limitada a modelos con entrada y salida gratuitas");
+
   const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
   for (const file of publicFiles) {
     const source = await readFile(file, "utf8");
