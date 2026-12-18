@@ -198,7 +198,7 @@ async function lookupCatalog(candidates: any[]) {
       }
 
       const { data: models, error: modelError } = await admin
-        .from("models").select("id,name,segment,aliases,data_status,source_name,source_url,vehicle_type")
+        .from("models").select("id,name,segment,aliases,data_status,source_name,source_url,vehicle_type,description,markets,notes")
         .eq("brand_id", brand.id).limit(500);
       if (modelError) throw modelError;
       let model = (models ?? []).find((item: any) =>

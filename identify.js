@@ -61,6 +61,16 @@
         (meta ? '<br>' + esc(meta) : '') +
         (c.visual_cues && c.visual_cues.length ? '<br><span style="opacity:.8">Detalles: ' + c.visual_cues.map(esc).join('; ') + '</span>' : '') + '</div>';
     });
+    const enc = (r.catalog && Array.isArray(r.catalog.matches) ? r.catalog.matches : []).find(m => m && m.model && m.model.description);
+    if (enc) {
+      const mm = enc.model;
+      const mk = Array.isArray(mm.markets) && mm.markets.length ? mm.markets.join(', ') : '';
+      h += '<div style="margin:8px 0;padding:8px 10px;border:1px solid rgba(45,245,160,.25);border-radius:10px"><b>Enciclopedia JARVIS · ' + esc(mm.name) + '</b>' +
+        '<div style="margin-top:4px">' + esc(mm.description) + '</div>' +
+        (mk ? '<div style="opacity:.8;margin-top:4px;font-size:11px">Mercados: ' + esc(mk) + '</div>' : '') +
+        (mm.source_url ? '<div style="opacity:.7;margin-top:3px;font-size:11px">Fuente: ' + esc(mm.source_name || mm.source_url) + '</div>' : '') +
+        '</div>';
+    }
     const calNotes = r.calibration && Array.isArray(r.calibration.notes) ? r.calibration.notes : [];
     if (calNotes.length) h += '<div style="margin-top:5px;color:#ffcb74">⚠ ' + calNotes.map(esc).join('<br>⚠ ') + '</div>';
     if (r.market_note) h += '<div style="opacity:.85;margin-top:5px"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
