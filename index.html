@@ -122,12 +122,21 @@ button:disabled{opacity:.38;transform:none}
 #resPanel #resBody{padding:12px 14px;overflow-y:auto;font-size:13px;line-height:1.5;color:#d7f5e6;-webkit-overflow-scrolling:touch}
 #resPanel #resBody b{color:#fff}
 #resPanel .tag{margin-left:6px}
+#guide{position:fixed;left:50%;top:44%;transform:translate(-50%,-50%);width:min(78vw,520px);height:min(46vh,400px);pointer-events:none;z-index:3}
+#guide i{position:absolute;width:26px;height:26px;border:3px solid #2df5a0;opacity:.85}
+#guide i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0;border-radius:8px 0 0 0}
+#guide i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+#guide i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0;border-radius:0 0 0 8px}
+#guide i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.capActions{display:flex;gap:8px;align-items:center}
+#bGal{flex:0 0 auto;width:auto;padding:7px 11px;font-size:11px;border-radius:8px}
 </style>
 </head>
 <body>
 <div id="app">
   <video id="v" playsinline muted autoplay></video>
   <canvas id="c"></canvas>
+  <div id="guide" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div class="hud" id="top"><span><span class="dot off" id="dot"></span><span id="st">STANDBY</span></span><span id="fps">J.A.R.V.I.S · CAR SCANNER</span><button id="bHistory" aria-label="Historial">HIST.</button><button id="bCfg" aria-label="Configuración">⚙</button></div>
   <div id="resPanel" class="hidden" role="dialog" aria-modal="true" aria-labelledby="resTitle">
     <div class="resHead"><b id="resTitle">RESULTADO JARVIS</b><button id="resClose" type="button" aria-label="Cerrar resultado">✕</button></div>
@@ -135,7 +144,7 @@ button:disabled{opacity:.38;transform:none}
   </div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
-    <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
+    <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><span class="capActions"><button id="bGal" type="button">GALERÍA</button><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></span><input id="fileIn" type="file" accept="image/*" class="hidden"></div>
     <button id="bId" disabled>IDENTIFICAR CON JARVIS</button>
     <div id="info" role="status" aria-live="polite">Encuadrá el vehículo completo. Podés capturar una vista lateral, frontal o trasera aunque el detector no lo marque.</div>
     <div class="row">
@@ -368,6 +377,27 @@ function refreshCaptureUI(){
   $('bCap').disabled=!scannerCore.canCapture(caps.length,MAX_CAPS,ready);
   $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':caps.length?'AGREGAR FOTO':'CAPTURAR FOTO';
 }
+function measureQuality(cv){
+  try{
+    const w=160,h=Math.max(3,Math.round(160*cv.height/cv.width));
+    const s=document.createElement('canvas');s.width=w;s.height=h;
+    const g=s.getContext('2d',{willReadFrequently:true});g.drawImage(cv,0,0,w,h);
+    const px=g.getImageData(0,0,w,h).data;const gray=new Uint8ClampedArray(w*h);
+    for(let i=0,j=0;i<px.length;i+=4,j++)gray[j]=0.299*px[i]+0.587*px[i+1]+0.114*px[i+2];
+    return scannerCore.frameQuality(gray,w,h);
+  }catch(_){return null}
+}
+function addCapture(cv,label){
+  const url=cv.toDataURL('image/jpeg',0.86);
+  caps.push(url);
+  window.lastCap=url;
+  window.JCS_captures=caps;
+  refreshCaptureUI();
+  const q=measureQuality(cv);
+  const warn=q&&q.warnings.length?' ⚠ Aviso: '+q.warnings.join(', ')+'. Podés borrarla y repetirla si la identificación falla.':'';
+  $('info').textContent=label+' '+caps.length+' de '+MAX_CAPS+' guardada solo en memoria temporal.'+warn+' Las fotos se envían únicamente cuando tocás IDENTIFICAR CON JARVIS.';
+  window.JCS_hold=true;
+}
 $('bCap').onclick=()=>{
   window.JCS_hold=false;
   if(caps.length>=MAX_CAPS){refreshCaptureUI();return}
@@ -380,15 +410,31 @@ $('bCap').onclick=()=>{
     const cv=document.createElement('canvas');
     cv.width=size.width;cv.height=size.height;
     cv.getContext('2d',{alpha:false}).drawImage(v,0,0,v.videoWidth,v.videoHeight,0,0,cv.width,cv.height);
-    const url=cv.toDataURL('image/jpeg',0.86);
-    caps.push(url);
-    window.lastCap=url;
-    window.JCS_captures=caps;
-    refreshCaptureUI();
-    $('info').textContent='Foto completa '+caps.length+' de '+MAX_CAPS+' guardada solo en memoria temporal. Las fotos se envían únicamente cuando tocás IDENTIFICAR CON JARVIS.';
-    window.JCS_hold=true;
+    addCapture(cv,'Foto completa');
   }catch(error){
     $('info').textContent='No pude preparar la foto: '+(error?.message||'error de captura');
+  }
+};
+$('bGal').onclick=()=>{
+  if(caps.length>=MAX_CAPS){$('info').textContent='Ya tenés 4 fotos. Borrá una para agregar otra desde la galería.';return}
+  $('fileIn').click();
+};
+$('fileIn').onchange=async e=>{
+  const f=e.target.files&&e.target.files[0];
+  e.target.value='';
+  if(!f)return;
+  if(!/^image\//.test(f.type)){$('info').textContent='El archivo elegido no es una imagen.';return}
+  try{
+    const bitmap=await createImageBitmap(f);
+    const size=scannerCore.imageSize(bitmap.width,bitmap.height,1600);
+    const cv=document.createElement('canvas');
+    cv.width=size.width;cv.height=size.height;
+    cv.getContext('2d',{alpha:false}).drawImage(bitmap,0,0,cv.width,cv.height);
+    bitmap.close&&bitmap.close();
+    window.JCS_hold=false;
+    addCapture(cv,'Foto de galería');
+  }catch(error){
+    $('info').textContent='No pude leer esa imagen: '+(error?.message||'formato no compatible');
   }
 };
 $('resClose').onclick=()=>{$('resPanel').classList.add('hidden');window.JCS_hold=false;updInfo()};

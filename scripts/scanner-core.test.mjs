@@ -28,3 +28,26 @@ test("rechaza dimensiones inválidas",()=>{
  assert.throws(()=>core.imageSize(640,Number.NaN),e=>e?.name==="RangeError");
  assert.throws(()=>core.imageSize(640,480,-1),e=>e?.name==="RangeError");
 });
+
+test("frameQuality detecta imagen borrosa (uniforme) y sin aviso con bordes marcados",()=>{
+ const w=20,h=20;
+ const flat=new Uint8ClampedArray(w*h).fill(128);
+ const q1=core.frameQuality(flat,w,h);
+ assert.equal(q1.sharpness,0);
+ assert.ok(q1.warnings.includes("borrosa"));
+ const sharp=new Uint8ClampedArray(w*h);
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)sharp[y*w+x]=((x+y)%2)?255:0;
+ const q2=core.frameQuality(sharp,w,h);
+ assert.ok(q2.sharpness>=60);
+ assert.ok(!q2.warnings.includes("borrosa"));
+});
+test("frameQuality avisa poca luz y sobreexposición",()=>{
+ const dark=new Uint8ClampedArray(100).fill(20);
+ assert.ok(core.frameQuality(dark,10,10).warnings.includes("poca luz"));
+ const bright=new Uint8ClampedArray(100).fill(250);
+ assert.ok(core.frameQuality(bright,10,10).warnings.includes("sobreexpuesta"));
+});
+test("frameQuality rechaza datos inválidos",()=>{
+ assert.throws(()=>core.frameQuality(new Uint8ClampedArray(4),2,2),e=>e?.name==="RangeError");
+ assert.throws(()=>core.frameQuality(new Uint8ClampedArray(5),10,10),e=>e?.name==="RangeError");
+});

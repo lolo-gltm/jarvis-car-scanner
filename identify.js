@@ -57,7 +57,8 @@
       const pct = Math.round(Math.max(0, Math.min(1, Number(c.confidence) || 0)) * 100);
       const name = [c.make, c.model].filter(Boolean).join(' ');
       const meta = [c.generation, c.years, c.body].filter(Boolean).join(' · ');
-      h += '<div style="margin-bottom:8px"><b>' + (i + 1) + '. ' + esc(name) + '</b><span class="tag">' + pct + '% PROBABLE</span>' +
+      const level = pct >= 85 ? 'PROBABILIDAD ALTA' : pct >= 60 ? 'PROBABILIDAD MEDIA' : 'PROBABILIDAD BAJA';
+      h += '<div style="margin-bottom:8px"><b>' + (i + 1) + '. ' + esc(name) + '</b><span class="tag">' + level + '</span>' +
         (meta ? '<br>' + esc(meta) : '') +
         (c.visual_cues && c.visual_cues.length ? '<br><span style="opacity:.8">Detalles: ' + c.visual_cues.map(esc).join('; ') + '</span>' : '') + '</div>';
     });
@@ -101,7 +102,7 @@
 
     btn.disabled = true;
     window.JCS_hold = true;
-    info.textContent = 'JARVIS analizando ' + selectedImages.length + ' foto(s)…';
+    info.textContent = 'Preparando imagen…';
     try {
       const auth = await sb.auth.getSession();
       if (auth.error) throw auth.error;
@@ -112,7 +113,9 @@
       }
 
       const imgs = await Promise.all(selectedImages.map(src => downscale(src)));
+      info.textContent = 'Analizando ' + imgs.length + ' foto(s) con JARVIS. Puede tardar unos segundos…';
       const { data, error } = await sb.functions.invoke('identify', { body: { images: imgs } });
+      info.textContent = 'Recibida la respuesta. Preparando resultado…';
       if (error) {
         let m = error.message;
         let providerMessage = "";
