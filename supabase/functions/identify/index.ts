@@ -935,8 +935,8 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             model: st.model,
             temperature: 0.1,
-            // El plan gratis de Groq permite 1000 tokens de salida por minuto para este modelo.
-            max_completion_tokens: 900,
+            // Mantener cada respuesta dentro del presupuesto gratuito de salida por minuto.
+            max_completion_tokens: 512,
             reasoning_effort: "none",
             response_format: { type: "json_object" },
             messages: chatMessages,
@@ -987,8 +987,18 @@ Deno.serve(async (req) => {
         413: "imagen_invalida",
         429: "limite_groq",
       };
-      if (r.status === 429 && /request too large/i.test(groqMessage)) {
-        return json({ error: "groq_pedido_grande", provider_status: r.status, provider_message: groqMessage }, 502);
+      if (r.status === 429) {
+        const retryMatch = groqMessage.match(/Please try again in ([0-9]+(?:\\.[0-9]+)?)s/i);
+        const retryAfterSeconds = retryMatch ? Math.max(1, Math.ceil(Number(retryMatch[1]))) : null;
+        const requestTooLarge = /request too large/i.test(groqMessage);
+        return json({
+          error: requestTooLarge ? "groq_pedido_grande" : "limite_groq",
+          provider_status: 429,
+          retry_after_seconds: retryAfterSeconds,
+          provider_message: requestTooLarge
+            ? "La respuesta solicitada supera el límite gratuito de salida."
+            : "Se alcanzó el límite gratuito por minuto. No se realizó ningún cargo.",
+        }, 429);
       }
       return json({ error: groqMap[r.status] ?? "groq_error", provider_status: r.status, provider_message: groqMessage }, 502);
     }
@@ -1187,7 +1197,10 @@ Deno.serve(async (req) => {
         result: scanRecord,
         photo_paths: uploadedPaths,
       });
-      if (insertError) throw new Error("scan_insert_failed");
+      if (insertError) {
+        console.error("scan insert failed:", safeText(insertError.code, 40), safeText(insertError.message, 240));
+        throw new Error("scan_insert_failed");
+      }
       saved = true;
     } catch (saveError) {
       if (uploadedPaths.length) {
