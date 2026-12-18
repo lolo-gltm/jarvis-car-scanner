@@ -10,6 +10,7 @@
     clave_invalida_en_openrouter: 'OpenRouter rechazó tu clave. Volvé a cargarla en ⚙.',
     saldo_insuficiente: 'Tu cuenta de OpenRouter no tiene saldo para este modelo.',
     limite_openrouter: 'OpenRouter limitó las consultas. Esperá un momento.',
+    openrouter_timeout: 'La identificación tardó demasiado. La foto no se vuelve a enviar automáticamente; revisá tu conexión y volvé a intentarlo cuando quieras.',
     openrouter_error: 'OpenRouter devolvió un error. Probá con otro modelo.',
     modelo_no_disponible_en_openrouter: 'OpenRouter no pudo encontrar el modelo o endpoint solicitado (HTTP 404).',
     ningun_proveedor_cumple_privacidad: 'No hay un proveedor disponible que cumpla los filtros de privacidad de tu cuenta. No se envió la foto a un proveedor incompatible.',
