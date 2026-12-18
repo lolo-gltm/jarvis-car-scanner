@@ -67,7 +67,7 @@
     }
 
     const details = node("details", "scan-details");
-    details.append(node("summary", "", "Ver todo lo enviado y recibido por OpenRouter"));
+    details.append(node("summary", "", "Ver detalles técnicos del análisis de IA"));
     const raw = node("pre", "", JSON.stringify({
       openrouter_request: record.openrouter_request || null,
       openrouter_response: record.openrouter_response || null,
