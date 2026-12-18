@@ -28,7 +28,7 @@ async function validateHtml(file, requiredIds = []) {
   for (const id of requiredIds) {
     if (!html.includes('id="' + id + '"')) errors.push(file + ": falta elemento " + id);
   }
-  const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+  const ids = [...html.matchAll(/\sid=["']([^"']+)["']/g)].map(match => match[1]);
   const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
   if (duplicates.length) errors.push(file + ": IDs HTML duplicados: " + duplicates.join(", "));
   return html;
