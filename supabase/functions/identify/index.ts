@@ -754,6 +754,7 @@ Esquema:
       },
       body: JSON.stringify({
         model,
+        provider: { data_collection: "deny" },
         temperature: 0.1,
         max_tokens: 2600,
         max_tool_calls: 3,
@@ -915,6 +916,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         model: st.model,
+        provider: { data_collection: "deny" },
         temperature: 0.1,
         max_tokens: 1600,
         messages: [
@@ -952,10 +954,12 @@ Deno.serve(async (req) => {
       }
       providerMessage = providerMessage
         .replace(/sk-or-[A-Za-z0-9_-]+/gi, "[redactado]")
-        .replace(/Bearer\\s+\\S+/gi, "Bearer [redactado]");
+        .replace(/Bearer\s+\S+/gi, "Bearer [redactado]");
       console.error("openrouter request failed:", r.status, providerMessage);
       return json({
-        error: map[r.status] ?? "openrouter_error",
+        error: /ZDR violation|Free model training violation/i.test(providerMessage)
+          ? "ningun_proveedor_cumple_privacidad"
+          : (map[r.status] ?? "openrouter_error"),
         provider_status: r.status,
         provider_message: providerMessage,
       }, 502);
