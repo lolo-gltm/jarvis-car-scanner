@@ -12,6 +12,7 @@
     limite_openrouter: 'OpenRouter limitó las consultas. Esperá un momento.',
     openrouter_error: 'OpenRouter devolvió un error. Probá con otro modelo.',
     modelo_no_disponible_en_openrouter: 'OpenRouter no pudo encontrar el modelo o endpoint solicitado (HTTP 404).',
+    ningun_proveedor_cumple_privacidad: 'No hay un proveedor gratuito disponible que cumpla tus filtros de privacidad (ZDR y no entrenamiento). No se envió la foto a un proveedor incompatible.',
     respuesta_ilegible: 'El modelo no devolvió un formato válido. Probá de nuevo o con otro modelo.',
     server_misconfigured: 'Falta el secreto KEY_ENC_SECRET en Supabase.',
     error_interno: 'Error interno del servidor.'
