@@ -105,21 +105,25 @@
         let m = error.message;
         let providerMessage = "";
         let providerStatus = null;
+        let retryAfterSeconds = null;
         try {
           const j = await error.context.json();
           m = j.error || m;
           providerMessage = j.provider_message || "";
           providerStatus = j.provider_status || null;
+          retryAfterSeconds = Number(j.retry_after_seconds) || null;
         } catch (_) {}
         const details = [];
         if (providerStatus) details.push("HTTP " + providerStatus);
-        if (providerMessage) details.push(providerMessage);
+        if (retryAfterSeconds) details.push("Reintentá en " + retryAfterSeconds + " segundos");
+        if (providerMessage && providerStatus !== 429) details.push(providerMessage);
         throw new Error([ERR[m] || m, ...details].join(" — "));
       }
       if (data && data.error) {
         const details = [];
         if (data.provider_status) details.push("HTTP " + data.provider_status);
-        if (data.provider_message) details.push(data.provider_message);
+        if (data.retry_after_seconds) details.push("Reintentá en " + Math.ceil(Number(data.retry_after_seconds)) + " segundos");
+        if (data.provider_message && data.provider_status !== 429) details.push(data.provider_message);
         throw new Error([ERR[data.error] || data.error, ...details].join(" — "));
       }
       const savedNote = data?.saved
