@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const jsFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "sw.js"];
+const jsFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "scanner-core.js", "sw.js"];
 const errors = [];
 
 for (const file of jsFiles) {
@@ -28,13 +28,19 @@ async function validateHtml(file, requiredIds = []) {
   for (const id of requiredIds) {
     if (!html.includes('id="' + id + '"')) errors.push(file + ": falta elemento " + id);
   }
+  const ids = [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1]);
+  const duplicates = [...new Set(ids.filter((id, index) => ids.indexOf(id) !== index))];
+  if (duplicates.length) errors.push(file + ": IDs HTML duplicados: " + duplicates.join(", "));
   return html;
 }
 
 try {
-  const html = await validateHtml("index.html", ["bHistory", "history", "historyList", "historyClose"]);
-  for (const required of ["config.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
+  const html = await validateHtml("index.html", ["bHistory", "history", "historyList", "historyClose", "bCap", "bId"]);
+  for (const required of ["config.js", "scanner-core.js", "settings.js", "identify.js", "history.js", "sw.js"]) {
     if (!html.includes(required)) errors.push("index.html: falta referencia a " + required);
+  }
+  if (!html.includes("scannerCore.canCapture") || !html.includes("drawImage(v,0,0,v.videoWidth")) {
+    errors.push("index.html: la captura manual debe conservar el encuadre completo y no depender de la detección automática");
   }
   console.log("OK HTML: index.html");
 } catch (error) {
@@ -73,7 +79,7 @@ try {
 }
 
 try {
-  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "index.html", "vehicle.html", "library.html"];
+  const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "vehicle.js", "library.js", "scanner-core.js", "index.html", "vehicle.html", "library.html"];
   for (const file of publicFiles) {
     const source = await readFile(file, "utf8");
     if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
