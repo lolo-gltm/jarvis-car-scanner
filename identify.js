@@ -132,6 +132,9 @@
       info.innerHTML = render(data?.result || {}) +
         '<div style="margin-top:4px;opacity:.65;font-size:11px">Modelo: ' + esc(data?.model || 'no informado') + ' · fotos analizadas: ' + imgs.length + '</div>' +
         savedNote;
+      // Keep the AI result visible. The live camera detector also writes to #info
+      // on every frame; release this hold only when the user captures/selects again.
+      keepErrorVisible = true;
       if (data?.saved && typeof window.JCS_refreshHistory === 'function') window.JCS_refreshHistory();
     } catch (e) {
       keepErrorVisible = true;
