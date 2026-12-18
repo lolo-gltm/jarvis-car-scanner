@@ -1,6 +1,7 @@
 // JARVIS Car Scanner · Historial privado de escaneos
 (() => {
   const $ = (id) => document.getElementById(id);
+  let historyRequestId = 0;
   const showConfigAction = (visible) => $("historyConfig").classList.toggle("hidden", !visible);
   const formatDate = (value) => {
     const date = new Date(value);
@@ -75,6 +76,7 @@
   }
 
   async function loadHistory() {
+    const requestId = ++historyRequestId;
     const sb = window.JCS_sb;
     const list = $("historyList");
     const status = $("historyStatus");
@@ -90,6 +92,7 @@
     try {
       const { data: auth, error: authError } = await sb.auth.getSession();
       if (authError) throw authError;
+      if (requestId !== historyRequestId) return;
       if (!auth?.session) {
         status.textContent = "Iniciá sesión desde Configuración para consultar tu historial privado.";
         showConfigAction(true);
@@ -103,6 +106,7 @@
         .order("created_at", { ascending: false })
         .limit(50);
       if (error) throw error;
+      if (requestId !== historyRequestId) return;
 
       if (!scans?.length) {
         status.textContent = "Todavía no hay escaneos guardados. Cuando identifiques un auto, aparecerá acá con sus fotos.";
@@ -110,17 +114,25 @@
       }
 
       status.textContent = scans.length + " escaneo(s) guardado(s). Las fotos son privadas y solo se comparten con enlaces temporales.";
-      for (const scan of scans) {
-        const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
-        const signedPhotos = await Promise.all(paths.map(async (path) => {
-          const { data, error: signError } = await sb.storage
-            .from("scan-photos")
-            .createSignedUrl(path, 3600);
-          return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
+      // Cargar enlaces firmados en lotes para evitar 50 rondas secuenciales de red.
+      for (let offset = 0; offset < scans.length; offset += 10) {
+        const batch = await Promise.all(scans.slice(offset, offset + 10).map(async (scan) => {
+          const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
+          const signedPhotos = await Promise.all(paths.map(async (path) => {
+            const { data, error: signError } = await sb.storage
+              .from("scan-photos")
+              .createSignedUrl(path, 3600);
+            return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
+          }));
+          return { scan, signedPhotos };
         }));
-        list.append(buildCard(scan, signedPhotos.filter(Boolean)));
+        if (requestId !== historyRequestId) return;
+        batch.forEach(({ scan, signedPhotos }) => {
+          list.append(buildCard(scan, signedPhotos.filter(Boolean)));
+        });
       }
     } catch (error) {
+      if (requestId !== historyRequestId) return;
       status.textContent = "No pude cargar el historial: " + (error?.message || "error desconocido");
     }
   }
