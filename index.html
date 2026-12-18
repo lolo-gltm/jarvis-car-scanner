@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
@@ -73,6 +73,51 @@ button:disabled{opacity:.35}
 .scan-warning{font-size:11px;color:#ffcb74}
 .history-config{margin-top:12px;width:100%}
 
+
+/* JARVIS Professional UI layer */
+:root{--g:#2df5a0;--g2:#159b69;--bg:#030907;--panel:rgba(3,18,12,.88)}
+html,body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#e9fff3}
+.hud{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+#top{top:calc(env(safe-area-inset-top,0px) + 9px);left:12px;right:12px;padding:9px 11px;gap:8px;min-height:48px;border:1px solid rgba(45,245,160,.18);border-radius:14px;background:rgba(2,13,9,.82);backdrop-filter:blur(16px);box-shadow:0 12px 40px #0008;font-size:10px;letter-spacing:.08em}
+#fps{max-width:110px;overflow:hidden;text-overflow:ellipsis;color:#badac9;font-size:9px}
+#bottom{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);padding:12px;border:1px solid rgba(45,245,160,.2);border-radius:18px;background:rgba(2,13,9,.88);backdrop-filter:blur(18px);box-shadow:0 16px 50px #0009;gap:9px}
+#info{min-height:54px;max-height:22vh;padding:12px 13px;border-color:rgba(45,245,160,.2);background:rgba(0,10,7,.78);box-shadow:none;color:#c8e8d7;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:12px;line-height:1.5}
+button{border-color:rgba(45,245,160,.38);border-radius:11px;background:linear-gradient(180deg,rgba(45,245,160,.11),rgba(0,80,49,.18));color:#dcffed;text-shadow:none;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;transition:background .18s,border-color .18s,transform .18s}
+button:active{transform:translateY(1px);background:rgba(45,245,160,.2)}
+button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:disabled{opacity:.38;transform:none}
+#bId{min-height:48px;border:0;background:linear-gradient(125deg,#37f5a4,#12bd7a);color:#002113;font-weight:900;letter-spacing:.09em;box-shadow:0 8px 24px #00ff9c25}
+#bCap{min-width:0}
+#strip{padding:2px 0 4px;scrollbar-width:thin}
+#strip img{height:58px;border-radius:9px;border-color:rgba(45,245,160,.35);background:#06150e}
+#capToolbar{color:#b7d7c7;font-weight:700;font-size:10px}
+#bClear{border-radius:8px}
+#msg{background:radial-gradient(ellipse at 50% 35%,rgba(5,90,55,.42),transparent 55%),linear-gradient(160deg,#06130d,#020504)}
+#msg h1{font-family:ui-monospace,Menlo,monospace;font-size:clamp(28px,7vw,40px);letter-spacing:.32em}
+#msg p{max-width:340px;color:#b9d8c8;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px;line-height:1.65}
+#msg button{min-height:48px;border:0;background:linear-gradient(125deg,#37f5a4,#12bd7a);color:#002113;font-weight:900}
+#bCfg,#bHistory,#bLibrary{border-radius:9px}
+.dot{background:#36e99a;box-shadow:0 0 10px #36e99a}
+.dot.off{background:#8a9a91;box-shadow:none}
+@media(max-width:520px){
+ #top{left:8px;right:8px;padding:8px;gap:5px}
+ #fps{max-width:76px;font-size:8px}
+ #bHistory{min-width:43px;padding:7px 5px}
+ #bLibrary{padding:7px 6px;font-size:9px}
+ #bCfg{width:36px}
+ #bottom{left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);padding:10px;border-radius:15px}
+ #bottom .row{gap:7px}
+ #bottom .row button{padding:12px 4px;font-size:10px;letter-spacing:.04em}
+ #info{font-size:11px;max-height:19vh}
+}
+@media(max-height:650px){
+ #bottom{gap:7px;padding:9px}
+ #strip img{height:42px}
+ #info{min-height:42px;max-height:15vh;padding:8px 10px}
+ #bId{min-height:42px;padding:10px 6px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+
 </style>
 </head>
 <body>
@@ -84,7 +129,7 @@ button:disabled{opacity:.35}
     <div id="strip"></div>
     <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
     <button id="bId" disabled>IDENTIFICAR CON JARVIS</button>
-    <div id="info">Apuntá la cámara a un auto. Tocá un recuadro para seleccionarlo.</div>
+    <div id="info" role="status" aria-live="polite">Encuadrá el vehículo completo. Podés capturar una vista lateral, frontal o trasera aunque el detector no lo marque.</div>
     <div class="row">
       <button id="bScan">PAUSAR</button>
       <button id="bCap" disabled>CAPTURAR</button>
@@ -93,7 +138,7 @@ button:disabled{opacity:.35}
   </div>
   <div id="msg">
     <h1>JARVIS</h1>
-    <p id="msgp">Escáner de automóviles y motocicletas. Necesito acceso a la cámara y cargar el detector de vehículos (unos MB la primera vez).</p>
+    <p id="msgp">Escáner de automóviles y motocicletas. La cámara se activa cuando iniciás. La detección automática es auxiliar: podés capturar incluso si no reconoce el vehículo.</p>
     <button id="bStart">INICIAR ESCÁNER</button>
   </div>
 </div>
@@ -147,16 +192,18 @@ button:disabled{opacity:.35}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="scanner-core.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
 <script>
 (()=>{
 const $=id=>document.getElementById(id);
+const scannerCore=window.JCS_SCANNER_CORE;
 const v=$('v'),c=$('c'),ctx=c.getContext('2d');
 const VEH=new Set(['car','motorcycle','truck','bus']);
 const ES={car:'Automóvil',motorcycle:'Motocicleta',truck:'Camioneta/Camión',bus:'Bus'};
 const MAX_CAPS=4;
-let model=null,stream=null,facing='environment',running=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
+let model=null,stream=null,facing='environment',running=false,detecting=false,detectorLoading=false,dets=[],sel=null,lastT=0,frames=0,fpsT=performance.now(),caps=[];
 window.JCS_captures=caps;
 
 function setStatus(t,on){$('st').textContent=t;$('dot').classList.toggle('off',!on)}
@@ -181,15 +228,31 @@ async function startCam(){
   }
   if(previous)previous.getTracks().forEach(t=>t.stop());
 }
+async function loadDetector(){
+  if(model||detectorLoading)return;
+  detectorLoading=true;
+  try{
+    if(!window.cocoSsd)throw new Error('Detector auxiliar no disponible');
+    model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+    setStatus('ESCANEANDO',true);
+    updInfo();
+  }catch(error){
+    model=null;
+    setStatus('CAPTURA MANUAL',true);
+    if(!caps.length&&!window.JCS_hold){
+      $('info').textContent='La detección automática no está disponible. Podés capturar igualmente la foto completa y dejar que JARVIS analice el vehículo.';
+    }
+  }finally{detectorLoading=false}
+}
 async function start(){
   const p=$('msgp'),b=$('bStart');b.disabled=true;
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('Este navegador no permite cámara (hace falta HTTPS).');
+    if(!scannerCore)throw new Error('No se cargó el módulo de captura segura. Recargá la página.');
     p.textContent='Activando cámara…';await startCam();
-    p.textContent='Cargando detector de vehículos…';
-    if(!model){if(!window.cocoSsd)throw new Error('No se pudo cargar el detector (revisá tu conexión).');model=await cocoSsd.load({base:'lite_mobilenet_v2'})}
     $('msg').classList.add('hidden');$('bottom').classList.remove('hidden');
-    running=true;setStatus('ESCANEANDO',true);requestAnimationFrame(loop);
+    running=true;setStatus('CÁMARA ACTIVA',true);requestAnimationFrame(loop);
+    loadDetector();
   }catch(e){
     p.textContent='Error: '+(e.name==='NotAllowedError'?'permiso de cámara denegado. Habilitalo en los ajustes del sitio de Chrome.':e.message);
     b.disabled=false;b.textContent='REINTENTAR';
@@ -207,16 +270,26 @@ function iou(a,b){
 async function loop(t){
   if(!running)return;
   requestAnimationFrame(loop);
-  if(t-lastT<120||v.readyState<2)return; // ~8 detecciones/seg
-  lastT=t;
-  try{
-    const r=await model.detect(v,10,0.45);
-    dets=r.filter(d=>VEH.has(d.class)).map(d=>({box:d.bbox,cls:d.class,score:d.score}));
-    if(sel){const m=dets.map(d=>({d,i:iou(d.box,sel.box)})).sort((a,b)=>b.i-a.i)[0];
-      if(m&&m.i>0.3){sel=m.d;updInfo()}else{sel=null;$('bCap').disabled=false;updInfo()}}
-  }catch(e){}
-  frames++;const n=performance.now();if(n-fpsT>1000){$('fps').textContent=frames+' FPS · '+dets.length+' VEH';frames=0;fpsT=n}
-  draw();
+  frames++;
+  if(model&&!detecting&&t-lastT>=180&&v.readyState>=2){
+    lastT=t;detecting=true;
+    try{
+      const r=await model.detect(v,10,0.45);
+      dets=r.filter(d=>VEH.has(d.class)).map(d=>({box:d.bbox,cls:d.class,score:d.score}));
+      if(sel){
+        const m=dets.map(d=>({d,i:iou(d.box,sel.box)})).sort((a,b)=>b.i-a.i)[0];
+        if(m&&m.i>0.3)sel=m.d;else sel=null;
+      }
+      updInfo();
+    }catch(error){
+      model=null;dets=[];sel=null;setStatus('CAPTURA MANUAL',true);
+      if(!caps.length&&!window.JCS_hold)$('info').textContent='El detector auxiliar dejó de responder. La cámara sigue funcionando y podés capturar el vehículo completo.';
+      updInfo();
+    }finally{detecting=false}
+  }
+  if(v.readyState>=2)draw();
+  const n=performance.now();
+  if(n-fpsT>1000){$('fps').textContent=frames+' FPS · '+dets.length+' VEH';frames=0;fpsT=n}
 }
 function corners(x,y,w,h,l){
   ctx.beginPath();
@@ -225,6 +298,7 @@ function corners(x,y,w,h,l){
 }
 function draw(){
   ctx.clearRect(0,0,innerWidth,innerHeight);
+  if(!v.videoWidth||!v.videoHeight)return;
   const {s,ox,oy}=map();const tt=performance.now()/1000;
   ctx.font='12px ui-monospace,monospace';
   dets.forEach(d=>{
@@ -243,13 +317,19 @@ function draw(){
 function updInfo(){
   if(window.JCS_hold)return;
   const i=$('info');
-  if(sel){i.innerHTML='<b>'+(ES[sel.cls]||sel.cls)+'</b><span class="tag">DETECTADO</span><br>Confianza de detección: '+Math.round(sel.score*100)+'%<br>Identificación (marca/modelo): <b>pendiente</b> — se activa con JARVIS.'}
-  else if(dets.length){i.innerHTML='<b>'+dets.length+'</b> vehículo(s) detectado(s). Tocá un recuadro para seleccionarlo.'}
-  else{i.textContent='Apuntá la cámara a un auto. Tocá un recuadro para seleccionarlo.'}
-  $('bCap').disabled=!(caps.length<MAX_CAPS&&(!!sel||dets.length>0));
-  $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':'CAPTURAR';
+  if(sel){
+    i.innerHTML='<b>'+(ES[sel.cls]||sel.cls)+'</b><span class="tag">DETECTADO</span><br>Confianza del detector: '+Math.round(sel.score*100)+'%. La foto que se guarda conserva el encuadre completo.';
+  }else if(dets.length){
+    i.textContent=dets.length+' vehículo(s) detectado(s). Tocá un recuadro para destacarlo o capturá directamente la escena completa.';
+  }else if(model){
+    i.textContent='No detecto un vehículo automáticamente. No pasa nada: podés capturar la vista lateral, frontal o trasera igualmente.';
+  }else{
+    i.textContent='Cámara lista. La detección automática es opcional; podés capturar la foto completa para que JARVIS la analice.';
+  }
+  const ready=v.readyState>=2&&!!v.videoWidth&&!!v.videoHeight;
+  $('bCap').disabled=!scannerCore.canCapture(caps.length,MAX_CAPS,ready);
+  $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':caps.length?'AGREGAR FOTO':'CAPTURAR FOTO';
 }
-setInterval(()=>{if(!sel)updInfo()},400);
 
 c.addEventListener('click',e=>{
   window.JCS_hold=false;
@@ -265,37 +345,38 @@ function refreshCaptureUI(){
   caps.forEach((url,index)=>{
     const im=new Image();
     im.alt='Foto '+(index+1);
-    im.title='Foto '+(index+1)+' · solo en memoria';
+    im.title='Foto '+(index+1)+' · guardada solo en memoria temporal';
     im.src=url;
     $('strip').appendChild(im);
   });
   $('bId').disabled=caps.length===0;
   $('bClear').classList.toggle('hidden',caps.length===0);
-  $('bCap').disabled=!(caps.length<MAX_CAPS&&(!!sel||dets.length>0));
-  $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':'CAPTURAR';
+  const ready=v.readyState>=2&&!!v.videoWidth&&!!v.videoHeight;
+  $('bCap').disabled=!scannerCore.canCapture(caps.length,MAX_CAPS,ready);
+  $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':caps.length?'AGREGAR FOTO':'CAPTURAR FOTO';
 }
 $('bCap').onclick=()=>{
+  window.JCS_hold=false;
   if(caps.length>=MAX_CAPS){refreshCaptureUI();return}
   if(v.readyState<2||!v.videoWidth||!v.videoHeight){
-    $('info').textContent='La cámara todavía no está lista. Probá otra vez.';
+    $('info').textContent='La cámara todavía no está lista. Esperá a que aparezca la imagen y probá otra vez.';
     return;
   }
-  const vw=v.videoWidth,vh=v.videoHeight;
-  let [x,y,w,h]=sel?sel.box:[0,0,vw,vh];
-  const pad=sel?0.06:0;
-  x=Math.max(0,x-w*pad);y=Math.max(0,y-h*pad);
-  w=Math.min(vw-x,w*(1+2*pad));h=Math.min(vh-y,h*(1+2*pad));
-  const cv=document.createElement('canvas');
-  cv.width=Math.max(1,Math.round(w));cv.height=Math.max(1,Math.round(h));
-  cv.getContext('2d').drawImage(v,x,y,w,h,0,0,cv.width,cv.height);
-  const url=cv.toDataURL('image/jpeg',0.88);
-  caps.push(url);
-  window.lastCap=url;
-  window.JCS_hold=false;
-  window.JCS_captures=caps;
-  refreshCaptureUI();
-  updInfo();
-  $('info').innerHTML='Foto '+caps.length+' de '+MAX_CAPS+' guardada <b>solo en memoria</b>. Se envían juntas únicamente cuando tocás IDENTIFICAR CON JARVIS.';
+  try{
+    const size=scannerCore.imageSize(v.videoWidth,v.videoHeight,1600);
+    const cv=document.createElement('canvas');
+    cv.width=size.width;cv.height=size.height;
+    cv.getContext('2d',{alpha:false}).drawImage(v,0,0,v.videoWidth,v.videoHeight,0,0,cv.width,cv.height);
+    const url=cv.toDataURL('image/jpeg',0.86);
+    caps.push(url);
+    window.lastCap=url;
+    window.JCS_captures=caps;
+    refreshCaptureUI();
+    $('info').textContent='Foto completa '+caps.length+' de '+MAX_CAPS+' guardada solo en memoria temporal. Las fotos se envían únicamente cuando tocás IDENTIFICAR CON JARVIS.';
+    window.JCS_hold=true;
+  }catch(error){
+    $('info').textContent='No pude preparar la foto: '+(error?.message||'error de captura');
+  }
 };
 $('bClear').onclick=()=>{
   caps.length=0;
@@ -313,12 +394,13 @@ $('bScan').onclick=()=>{
 $('bFlip').onclick=async()=>{
   const previousFacing=facing;
   facing=facing==='environment'?'user':'environment';
-  try{await startCam()}
+  try{await startCam();updInfo()}
   catch(e){
     facing=previousFacing;
     $('info').textContent='No pude cambiar de cámara: '+e.message;
   }
 };
+window.addEventListener('pagehide',()=>{if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;v.srcObject=null}},{once:true});
 $('bStart').onclick=start;
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
