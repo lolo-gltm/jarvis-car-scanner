@@ -11,6 +11,7 @@
     saldo_insuficiente: 'Tu cuenta de OpenRouter no tiene saldo para este modelo.',
     limite_openrouter: 'OpenRouter limitó las consultas. Esperá un momento.',
     openrouter_error: 'OpenRouter devolvió un error. Probá con otro modelo.',
+    modelo_no_disponible_en_openrouter: 'OpenRouter no pudo encontrar el modelo o endpoint solicitado (HTTP 404).',
     respuesta_ilegible: 'El modelo no devolvió un formato válido. Probá de nuevo o con otro modelo.',
     server_misconfigured: 'Falta el secreto KEY_ENC_SECRET en Supabase.',
     error_interno: 'Error interno del servidor.'
@@ -60,6 +61,7 @@
 
   async function run() {
     const info = $('info'), btn = $('bId');
+    let keepErrorVisible = false;
     const sb = window.JCS_sb;
     if (!sb) {
       window.JCS_hold = false;
@@ -92,10 +94,25 @@
       const { data, error } = await sb.functions.invoke('identify', { body: { images: imgs } });
       if (error) {
         let m = error.message;
-        try { const j = await error.context.json(); m = j.error || m; } catch (_) {}
-        throw new Error(ERR[m] || m);
+        let providerMessage = "";
+        let providerStatus = null;
+        try {
+          const j = await error.context.json();
+          m = j.error || m;
+          providerMessage = j.provider_message || "";
+          providerStatus = j.provider_status || null;
+        } catch (_) {}
+        const details = [];
+        if (providerStatus) details.push("HTTP " + providerStatus);
+        if (providerMessage) details.push(providerMessage);
+        throw new Error([ERR[m] || m, ...details].join(" — "));
       }
-      if (data && data.error) throw new Error(ERR[data.error] || data.error);
+      if (data && data.error) {
+        const details = [];
+        if (data.provider_status) details.push("HTTP " + data.provider_status);
+        if (data.provider_message) details.push(data.provider_message);
+        throw new Error([ERR[data.error] || data.error, ...details].join(" — "));
+      }
       const savedNote = data?.saved
         ? '<div style="margin-top:7px;color:#9dffcf">✓ Escaneo y fotos guardados en tu historial privado.</div>'
         : '<div style="margin-top:7px;color:#ffcb74">⚠ Identificación lista, pero no se pudo guardar en el historial. No repitas el análisis todavía.</div>';
@@ -132,9 +149,12 @@
         }
       }
     } catch (e) {
-      info.innerHTML = '<span style="color:#ff7a7a">' + esc(e.message || 'Error inesperado') + '</span>';
+      keepErrorVisible = true;
+      const message = esc(e.message || 'Error inesperado').replace(/\\r?\\n/g, '<br>');
+      info.innerHTML = '<span style="color:#ff7a7a">' + message + '</span>' +
+        '<div style="margin-top:6px;color:#ffcb74;font-size:11px">El error queda visible hasta que vuelvas a seleccionar o capturar el vehículo.</div>';
     } finally {
-      window.JCS_hold = false;
+      window.JCS_hold = keepErrorVisible;
       btn.disabled = false;
     }
   }
