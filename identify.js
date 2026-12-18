@@ -12,7 +12,7 @@
     limite_openrouter: 'OpenRouter limitó las consultas. Esperá un momento.',
     openrouter_error: 'OpenRouter devolvió un error. Probá con otro modelo.',
     modelo_no_disponible_en_openrouter: 'OpenRouter no pudo encontrar el modelo o endpoint solicitado (HTTP 404).',
-    ningun_proveedor_cumple_privacidad: 'No hay un proveedor gratuito disponible que cumpla tus filtros de privacidad (ZDR y no entrenamiento). No se envió la foto a un proveedor incompatible.',
+    ningun_proveedor_cumple_privacidad: 'No hay un proveedor disponible que cumpla los filtros de privacidad de tu cuenta. No se envió la foto a un proveedor incompatible.',
     respuesta_ilegible: 'El modelo no devolvió un formato válido. Probá de nuevo o con otro modelo.',
     server_misconfigured: 'Falta el secreto KEY_ENC_SECRET en Supabase.',
     error_interno: 'Error interno del servidor.'
@@ -123,7 +123,7 @@
       if (data?.saved && typeof window.JCS_refreshHistory === 'function') window.JCS_refreshHistory();
     } catch (e) {
       keepErrorVisible = true;
-      const message = esc(e.message || 'Error inesperado').replace(/\\r?\\n/g, '<br>');
+      const message = esc(e.message || 'Error inesperado').replace(/\r?\n/g, '<br>');
       info.innerHTML = '<span style="color:#ff7a7a">' + message + '</span>' +
         '<div style="margin-top:6px;color:#ffcb74;font-size:11px">El error queda visible hasta que vuelvas a seleccionar o capturar el vehículo.</div>';
     } finally {
