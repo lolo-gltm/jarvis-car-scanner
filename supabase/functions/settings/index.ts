@@ -57,6 +57,19 @@ const GROQ_VISION_MODELS = [
 ];
 const isGroqVisionModel = (id: string) => GROQ_VISION_MODELS.some((m) => m.id === id);
 
+async function isFreeOpenRouterVisionModel(id: string): Promise<boolean | null> {
+  const response = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(12000) });
+  if (!response.ok) return null;
+  const payload = await response.json();
+  const model = (payload.data ?? []).find((item: any) => item?.id === id);
+  if (!model) return false;
+  const input = model.architecture?.input_modalities ?? [];
+  const output = model.architecture?.output_modalities ?? ["text"];
+  return input.includes("image") && output.includes("text") &&
+    model.pricing?.prompt !== undefined && Number(model.pricing.prompt) === 0 &&
+    model.pricing?.completion !== undefined && Number(model.pricing.completion) === 0;
+}
+
 async function throttle(uid: string, action: string, max: number) {
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   const { count } = await admin
@@ -206,6 +219,13 @@ Deno.serve(async (req) => {
         }
         const provider = body.provider === "groq" ? "groq" : "openrouter";
         if (provider === "groq" && !isGroqVisionModel(model)) return json({ error: "modelo_invalido" }, 400);
+        if (provider === "openrouter") {
+          let free: boolean | null;
+          try { free = await isFreeOpenRouterVisionModel(model); }
+          catch { free = null; }
+          if (free === null) return json({ error: "no_se_pudo_verificar_precio_gratis" }, 503);
+          if (!free) return json({ error: "modelo_no_gratuito" }, 400);
+        }
         const { error } = await admin.from("user_settings").upsert({
           user_id: uid,
           model,
@@ -234,7 +254,9 @@ Deno.serve(async (req) => {
         const models = (j.data ?? [])
           .filter((m: any) =>
             m?.architecture?.input_modalities?.includes("image") &&
-            (m?.architecture?.output_modalities ?? ["text"]).includes("text")
+            (m?.architecture?.output_modalities ?? ["text"]).includes("text") &&
+            m?.pricing?.prompt !== undefined && Number(m.pricing.prompt) === 0 &&
+            m?.pricing?.completion !== undefined && Number(m.pricing.completion) === 0
           )
           .map((m: any) => ({
             id: m.id,
