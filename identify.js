@@ -4,6 +4,12 @@
   const ERR = {
     no_autenticado: 'Sesión vencida. Ingresá de nuevo desde ⚙.',
     sin_clave: 'Falta tu clave de OpenRouter. Cargala en ⚙.',
+    sin_clave_groq: 'Falta tu clave de Groq. Cargala en ⚙.',
+    clave_invalida_en_groq: 'Groq rechazó tu clave. Volvé a cargarla en ⚙.',
+    limite_groq: 'Llegaste al límite gratis de Groq por ahora. Esperá un momento y probá de nuevo.',
+    groq_timeout: 'Groq tardó demasiado. Revisá tu conexión y volvé a intentarlo.',
+    groq_error: 'Groq devolvió un error. Probá de nuevo en un momento.',
+    modelo_no_disponible_en_groq: 'Groq no tiene disponible ese modelo ahora.',
     sin_modelo: 'Falta elegir un modelo con visión en ⚙.',
     imagen_invalida: 'La imagen no es válida o es demasiado grande.',
     demasiados_intentos: 'Demasiadas identificaciones en la última hora. Probá más tarde.',

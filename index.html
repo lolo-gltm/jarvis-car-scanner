@@ -146,7 +146,7 @@ button:disabled{opacity:.38;transform:none}
 
   <div id="secAuth" class="hidden">
     <h3>CUENTA</h3>
-    <p>Iniciá sesión para guardar tu clave de OpenRouter de forma segura en el servidor.</p>
+    <p>Iniciá sesión para guardar tu clave de IA (Groq u OpenRouter) de forma segura en el servidor.</p>
     <input id="aEmail" type="email" placeholder="correo" autocomplete="email">
     <input id="aPass" type="password" placeholder="contraseña (mín. 8 caracteres)" autocomplete="current-password">
     <div class="row"><button id="bIn">INGRESAR</button><button id="bUp">CREAR CUENTA</button></div>
@@ -158,11 +158,18 @@ button:disabled{opacity:.38;transform:none}
     <p id="who"></p>
     <div class="row"><button id="bOut" style="flex:none;width:150px">CERRAR SESIÓN</button></div>
 
-    <h3>CLAVE DE OPENROUTER</h3>
+    <h3>PROVEEDOR DE IA</h3>
+    <select id="pSel">
+      <option value="groq">Groq · gratis, no entrena con tus fotos</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+    <p id="pState" class="note"></p>
+
+    <h3 id="kTitle">CLAVE DE GROQ</h3>
     <p id="keyState">Verificando…</p>
-    <input id="kIn" type="password" placeholder="sk-or-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input id="kIn" type="password" placeholder="gsk_..." autocomplete="off" autocapitalize="off" spellcheck="false">
     <div class="row"><button id="bKeySave">GUARDAR CLAVE</button><button id="bKeyDel">BORRAR CLAVE</button></div>
-    <p class="note">La clave se valida con OpenRouter, se cifra en el servidor y nunca vuelve a este dispositivo (solo se muestran los últimos 4 caracteres).</p>
+    <p class="note" id="kNote">La clave se valida con el proveedor, se cifra en el servidor y nunca vuelve a este dispositivo (solo se muestran los últimos 4 caracteres).</p>
     <p id="kMsg"></p>
 
     <h3>MODELO DE IA CON VISIÓN</h3>

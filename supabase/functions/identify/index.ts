@@ -755,10 +755,8 @@ Esquema:
       body: JSON.stringify({
         model,
         provider: {
-          only: ["google-vertex"],
-          allow_fallbacks: false,
-          data_collection: "deny",
-          max_price: { prompt: 0.8, completion: 4 },
+          zdr: true,
+          max_price: { prompt: 0, completion: 0 },
         },
         temperature: 0.1,
         max_tokens: 2600,
@@ -903,18 +901,48 @@ Deno.serve(async (req) => {
   try {
     const { data: st } = await admin
       .from("user_settings")
-      .select("openrouter_key_enc, model")
+      .select("openrouter_key_enc, model, ai_provider, groq_key_enc")
       .eq("user_id", uid)
       .maybeSingle();
-    if (!st?.openrouter_key_enc) return json({ error: "sin_clave" }, 400);
+    const useGroq = st?.ai_provider === "groq";
+    const providerName = useGroq ? "groq" : "openrouter";
+    const encKey = useGroq ? st?.groq_key_enc : st?.openrouter_key_enc;
+    if (!encKey) return json({ error: useGroq ? "sin_clave_groq" : "sin_clave" }, 400);
     if (!st?.model) return json({ error: "sin_modelo" }, 400);
 
     if (!(await throttle(uid, "identify", 30))) return json({ error: "demasiados_intentos" }, 429);
 
-    const apiKey = await decrypt(st.openrouter_key_enc);
+    const apiKey = await decrypt(encKey);
+    // Groq acepta como máximo 3 imágenes por consulta en qwen/qwen3.8-27b.
+    const sentImages = useGroq ? images.slice(0, 3) : images;
+    const userText = `Estas son ${sentImages.length} foto(s) del mismo vehículo. Identificalo y respondé solo con el JSON pedido.`;
+    const chatMessages = [
+      { role: "system", content: SYSTEM },
+      {
+        role: "user",
+        content: [
+          { type: "text", text: userText },
+          ...sentImages.map((url) => ({ type: "image_url", image_url: { url } })),
+        ],
+      },
+    ];
     let r: Response;
     try {
-      r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      r = useGroq
+        ? await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model: st.model,
+            temperature: 0.1,
+            max_completion_tokens: 1600,
+            reasoning_effort: "none",
+            response_format: { type: "json_object" },
+            messages: chatMessages,
+          }),
+          signal: AbortSignal.timeout(45_000),
+        })
+        : await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -924,36 +952,41 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         model: st.model,
         provider: {
-          only: ["google-vertex"],
-          allow_fallbacks: false,
-          data_collection: "deny",
-          max_price: { prompt: 0.8, completion: 4 },
+          zdr: true,
+          max_price: { prompt: 0, completion: 0 },
         },
         temperature: 0.1,
         max_tokens: 1600,
-        messages: [
-          { role: "system", content: SYSTEM },
-          {
-            role: "user",
-            content: [
-              {
-                type: "text",
-                text: `Estas son ${images.length} foto(s) del mismo vehículo. Identificalo y respondé solo con el JSON pedido.`,
-              },
-              ...images.map((url) => ({ type: "image_url", image_url: { url } })),
-            ],
-          },
-        ],
+        messages: chatMessages,
       }),
       signal: AbortSignal.timeout(45_000),
       });
     } catch (requestError) {
       const requestErrorName = (requestError as Error)?.name;
       if (requestErrorName === "TimeoutError" || requestErrorName === "AbortError") {
-        return json({ error: "openrouter_timeout" }, 504);
+        return json({ error: useGroq ? "groq_timeout" : "openrouter_timeout" }, 504);
       }
-      console.error("openrouter request unavailable:", requestErrorName || "unknown");
-      return json({ error: "openrouter_error" }, 502);
+      console.error(providerName + " request unavailable:", requestErrorName || "unknown");
+      return json({ error: useGroq ? "groq_error" : "openrouter_error" }, 502);
+    }
+
+    if (!r.ok && useGroq) {
+      let groqMessage = "";
+      try {
+        const errorPayload = await r.json();
+        groqMessage = safeText(errorPayload?.error?.message ?? errorPayload?.message ?? "", 320);
+      } catch {
+        groqMessage = "Groq no devolvió un detalle legible.";
+      }
+      groqMessage = groqMessage.replace(/gsk_[A-Za-z0-9]+/gi, "[redactado]").replace(/Bearer\s+\S+/gi, "Bearer [redactado]");
+      console.error("groq request failed:", r.status, groqMessage);
+      const groqMap: Record<number, string> = {
+        401: "clave_invalida_en_groq",
+        404: "modelo_no_disponible_en_groq",
+        413: "imagen_invalida",
+        429: "limite_groq",
+      };
+      return json({ error: groqMap[r.status] ?? "groq_error", provider_status: r.status, provider_message: groqMessage }, 502);
     }
 
     if (!r.ok) {
@@ -1023,7 +1056,15 @@ Deno.serve(async (req) => {
       saved_rows: 0,
       note: "La enciclopedia ya contiene datos técnicos citados suficientes para este candidato.",
     };
-    if (catalogNeedsResearch(candidates, catalog)) {
+    if (useGroq && catalogNeedsResearch(candidates, catalog)) {
+      officialResearch = {
+        status: "skipped_free_provider",
+        searched: false,
+        sources: [],
+        saved_rows: 0,
+        note: "Con Groq gratis solo se consulta la enciclopedia JARVIS; la búsqueda web oficial usa OpenRouter y no se ejecutó.",
+      };
+    } else if (catalogNeedsResearch(candidates, catalog)) {
       const firstCandidate=candidates[0];
       const researchCacheKey=[normalizeCatalogName(firstCandidate?.make),normalizeCatalogName(firstCandidate?.model),normalizeCatalogName(firstCandidate?.generation)].join("|");
       let cachedResearch:any=null;
@@ -1091,8 +1132,9 @@ Deno.serve(async (req) => {
       const responseChoice = j?.choices?.[0] ?? {};
       const scanRecord = fitScanJson({
         schema_version: "jcs_scan_v1",
-        provider: "openrouter",
+        provider: providerName,
         openrouter_request: {
+          provider: providerName,
           model: st.model,
           temperature: 0.1,
           max_tokens: 1600,
@@ -1101,8 +1143,8 @@ Deno.serve(async (req) => {
             {
               role: "user",
               content: {
-                text: `Estas son ${images.length} foto(s) del mismo vehículo. Identificalo y respondé solo con el JSON pedido.`,
-                images: photoMeta,
+                text: userText,
+                images: photoMeta.slice(0, sentImages.length),
               },
             },
           ],
@@ -1154,7 +1196,9 @@ Deno.serve(async (req) => {
     return json({
       ok: true,
       model: st.model,
-      photos: images.length,
+      provider: providerName,
+      photos: sentImages.length,
+      photos_captured: images.length,
       status: "probable",
       saved,
       scan_id: saved ? scanId : null,

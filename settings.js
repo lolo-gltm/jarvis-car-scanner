@@ -1,13 +1,15 @@
-// JARVIS Car Scanner · Fase 2 · cuenta, clave de OpenRouter y modelo
+// JARVIS Car Scanner · Fase 2 · cuenta, proveedor de IA (Groq u OpenRouter), clave y modelo
 (() => {
   const $ = id => document.getElementById(id);
   const cfg = window.JCS_CONFIG || {};
   const configured = !!(cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY && !/TU-PROYECTO|TU_/.test(cfg.SUPABASE_URL + cfg.SUPABASE_ANON_KEY));
-  let sb = null, models = [], currentModel = null;
+  let sb = null, models = [], currentModel = null, provider = 'groq', saved = null;
 
   const ERR = {
     no_autenticado: 'Sesión vencida. Volvé a ingresar.',
-    formato_de_clave_invalido: 'La clave no tiene el formato de OpenRouter (empieza con sk-or-).',
+    formato_de_clave_invalido: 'La clave no tiene un formato válido (Groq empieza con gsk_ y OpenRouter con sk-or-).',
+    clave_rechazada_por_groq: 'Groq rechazó la clave. Revisá que esté completa y activa.',
+    groq_no_disponible: 'Groq no responde ahora. Probá más tarde.',
     clave_rechazada_por_openrouter: 'OpenRouter rechazó la clave. Revisá que esté completa y activa.',
     demasiados_intentos: 'Demasiados intentos. Probá de nuevo en un rato.',
     modelo_invalido: 'Modelo inválido.',
@@ -33,16 +35,35 @@
     $('secMain').classList.toggle('hidden', which !== 'main');
   }
 
+  const LABEL = { groq: 'Groq', openrouter: 'OpenRouter' };
+  function keyInfo(p) {
+    if (!saved) return { hasKey: false, last4: null };
+    return p === 'groq' ? (saved.groq || { hasKey: false }) : { hasKey: !!saved.hasKey, last4: saved.last4 };
+  }
+  function renderProvider() {
+    $('pSel').value = provider;
+    $('kTitle').textContent = 'CLAVE DE ' + LABEL[provider].toUpperCase();
+    $('kIn').placeholder = provider === 'groq' ? 'gsk_...' : 'sk-or-...';
+    const k = keyInfo(provider);
+    say('keyState', k.hasKey ? 'Clave guardada: ····' + k.last4 : 'No hay clave de ' + LABEL[provider] + ' guardada.', k.hasKey ? 'ok' : '');
+    const active = saved && saved.provider === provider;
+    say('modelState', 'Modelo actual: ' + (active && currentModel ? currentModel : 'ninguno elegido para ' + LABEL[provider]));
+    say('pState', provider === 'groq'
+      ? 'Creá tu clave gratis en console.groq.com → API Keys. Groq no entrena con tus fotos. Envía hasta 3 fotos por consulta.'
+      : 'Con OpenRouter, la disponibilidad gratis depende de tus filtros de privacidad.');
+    $('mSearch').classList.add('hidden'); $('mList').classList.add('hidden'); say('mMsg', '');
+  }
+
   async function refreshState(session) {
     if (!session) { show('auth'); return; }
     show('main');
     $('who').textContent = 'Sesión: ' + (session.user.email || 'usuario');
     say('keyState', 'Verificando…');
     try {
-      const s = await call('get');
-      say('keyState', s.hasKey ? 'Clave guardada: ····' + s.last4 : 'No hay clave guardada.', s.hasKey ? 'ok' : '');
-      currentModel = s.model;
-      say('modelState', 'Modelo actual: ' + (s.model || 'ninguno elegido'));
+      saved = await call('get');
+      currentModel = saved.model;
+      provider = saved.model ? (saved.provider || 'openrouter') : 'groq';
+      renderProvider();
     } catch (e) { say('keyState', e.message, 'err'); }
   }
 
@@ -53,7 +74,7 @@
     models.filter(m => !q || (m.id + ' ' + m.name).toLowerCase().includes(q)).slice(0, 200).forEach(m => {
       const o = document.createElement('option');
       o.value = m.id;
-      const price = m.in_per_m == null ? '' : ' · $' + m.in_per_m + '/M entrada';
+      const price = m.in_per_m == null || provider === 'groq' ? '' : ' · $' + m.in_per_m + '/M entrada';
       o.textContent = m.name + price;
       if (m.id === currentModel) o.selected = true;
       sel.appendChild(o);
@@ -74,6 +95,8 @@
     window.JCS_sb = sb;
     sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => refreshState(session), 0); });
     sb.auth.getSession().then(({ data }) => refreshState(data.session));
+
+    $('pSel').onchange = e => { provider = e.target.value === 'openrouter' ? 'openrouter' : 'groq'; renderProvider(); };
 
     const creds = () => ({ email: $('aEmail').value.trim(), password: $('aPass').value });
     $('bIn').onclick = async () => {
@@ -96,24 +119,31 @@
     $('bKeySave').onclick = async () => {
       const key = $('kIn').value.trim();
       if (!key) { say('kMsg', 'Pegá tu clave primero.', 'err'); return; }
-      say('kMsg', 'Validando con OpenRouter…');
+      const isGroq = key.startsWith('gsk_');
+      if (isGroq !== (provider === 'groq')) { say('kMsg', 'Esa clave no es de ' + LABEL[provider] + '. Cambiá el proveedor arriba o pegá la clave correcta.', 'err'); return; }
+      say('kMsg', 'Validando con ' + LABEL[provider] + '…');
       try {
         const r = await call('save_key', { key });
         $('kIn').value = '';
+        if (saved) { if (isGroq) saved.groq = { hasKey: true, last4: r.last4 }; else { saved.hasKey = true; saved.last4 = r.last4; } }
         say('kMsg', 'Clave guardada de forma segura (····' + r.last4 + ').', 'ok');
         say('keyState', 'Clave guardada: ····' + r.last4, 'ok');
       } catch (e) { say('kMsg', e.message, 'err'); }
     };
     $('bKeyDel').onclick = async () => {
-      if (!confirm('¿Borrar la clave guardada en el servidor?')) return;
-      try { await call('delete_key'); say('kMsg', 'Clave borrada.', 'ok'); say('keyState', 'No hay clave guardada.'); }
+      if (!confirm('¿Borrar la clave de ' + LABEL[provider] + ' guardada en el servidor?')) return;
+      try {
+        await call('delete_key', { provider });
+        if (saved) { if (provider === 'groq') saved.groq = { hasKey: false }; else { saved.hasKey = false; saved.last4 = null; } }
+        say('kMsg', 'Clave borrada.', 'ok'); say('keyState', 'No hay clave de ' + LABEL[provider] + ' guardada.');
+      }
       catch (e) { say('kMsg', e.message, 'err'); }
     };
 
     $('bModels').onclick = async () => {
       say('mMsg', 'Cargando modelos con visión…');
       try {
-        const r = await call('list_models');
+        const r = await call('list_models', { provider });
         models = r.models || [];
         $('mSearch').classList.remove('hidden');
         $('mList').classList.remove('hidden');
@@ -125,8 +155,9 @@
     $('mList').onchange = async e => {
       const id = e.target.value;
       try {
-        await call('set_model', { model: id });
+        await call('set_model', { model: id, provider });
         currentModel = id;
+        if (saved) { saved.model = id; saved.provider = provider; }
         say('modelState', 'Modelo actual: ' + id);
         say('mMsg', 'Modelo guardado.', 'ok');
       } catch (er) { say('mMsg', er.message, 'err'); }
