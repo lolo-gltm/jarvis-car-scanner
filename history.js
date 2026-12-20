@@ -143,6 +143,51 @@
   });
   $("historyClose").addEventListener("click", () => $("history").classList.add("hidden"));
   $("historyRefresh").addEventListener("click", loadHistory);
+  // Borrado total del historial: escaneos, fotos, inspecciones y el registro de cada consulta a la IA.
+  // No borra la clave de OpenRouter ni la configuración (eso está en Configuración).
+  $("historyDelete").addEventListener("click", async () => {
+    const sb = window.JCS_sb;
+    const status = $("historyStatus");
+    const button = $("historyDelete");
+    if (!sb) {
+      status.textContent = "Conectá Supabase desde Configuración.";
+      showConfigAction(true);
+      return;
+    }
+    const typed = window.prompt(
+      "Esto borra TODO tu historial: escaneos, fotos, el registro de cada consulta a la IA y las inspecciones ligadas. No se puede deshacer. Tu clave de OpenRouter no se borra.\n\nPara confirmar, escribí BORRAR:"
+    );
+    if (typed === null) return;
+    if (typed.trim() !== "BORRAR") {
+      status.textContent = "No se borró nada: escribí BORRAR exactamente para confirmar.";
+      return;
+    }
+    button.disabled = true;
+    status.textContent = "Borrando historial y registros…";
+    try {
+      const { data, error } = await sb.functions.invoke("settings", {
+        body: { action: "delete_history", confirm: "BORRAR" }
+      });
+      let payload = data;
+      if (error) {
+        try { payload = await error.context.json(); } catch (_) { payload = null; }
+      }
+      if (error || !payload?.ok) {
+        const left = payload?.remaining || {};
+        status.textContent = payload?.error === "borrado_incompleto"
+          ? "El borrado quedó incompleto: quedan " + (left.scans || 0) + " escaneo(s), " + (left.photos || 0) + " foto(s) y " + (left.query_events || 0) + " registro(s). Volvé a tocar BORRAR HISTORIAL para reintentar."
+          : "No se pudo borrar el historial. Probá de nuevo en un momento.";
+        return;
+      }
+      $("historyList").textContent = "";
+      window.dispatchEvent(new CustomEvent("jcs:history-deleted"));
+      status.textContent = "Listo: se borraron " + payload.deleted.scans + " escaneo(s), " + payload.deleted.photos + " foto(s) y " + payload.deleted.query_events + " registro(s) de consulta. No queda ningún escaneo, foto ni registro de tu cuenta.";
+    } catch (_) {
+      status.textContent = "No se pudo borrar el historial. Probá de nuevo en un momento.";
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("historyConfig").addEventListener("click", () => {
     $("history").classList.add("hidden");
     $("cfg").classList.remove("hidden");

@@ -71,6 +71,7 @@ button:disabled{opacity:.35}
 .scan-details pre{max-height:46vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#00120b;color:#d7ffe9;border-radius:8px;padding:10px;font-size:10px;line-height:1.4}
 .scan-warning{font-size:11px;color:#ffcb74}
 .history-config{margin-top:12px;width:100%}
+.history-danger{margin-top:12px;width:100%;border-color:#7d3434;color:#ffb0b0}
 
 
 /* JARVIS Professional UI */
@@ -212,6 +213,7 @@ button:disabled{opacity:.38;transform:none}
     </div>
   </div>
   <button id="historyConfig" class="history-config hidden" type="button">ABRIR CONFIGURACIÓN</button>
+  <button id="historyDelete" class="history-danger" type="button">BORRAR HISTORIAL Y REGISTROS</button>
   <div id="historyList"></div>
 </div>
 
@@ -440,6 +442,17 @@ $('fileIn').onchange=async e=>{
   }
 };
 $('resClose').onclick=()=>{$('resPanel').classList.add('hidden');window.JCS_hold=false;updInfo()};
+// Tras borrar el historial en el servidor, limpia también lo que queda en pantalla y en memoria.
+window.addEventListener('jcs:history-deleted',()=>{
+  caps.length=0;
+  window.lastCap=null;
+  window.JCS_captures=caps;
+  window.JCS_hold=false;
+  refreshCaptureUI();
+  $('resBody').textContent='';
+  $('resPanel').classList.add('hidden');
+  updInfo();
+});
 // Estos botones solo tocan las fotos capturadas en esta sesión (memoria temporal).
 // Nunca llaman al servidor ni borran escaneos guardados en el historial.
 $('bUndo').onclick=()=>{

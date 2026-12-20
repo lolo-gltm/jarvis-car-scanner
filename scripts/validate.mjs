@@ -38,8 +38,12 @@ try {
   if (!html.includes("scannerCore.canCapture") || !html.includes("drawImage(v,0,0,v.videoWidth")) {
     errors.push("index.html: la captura debe conservar la foto completa y no depender del detector");
   }
-  for (const elementId of ["bHistory", "history", "historyList", "historyClose"]) {
+  for (const elementId of ["bHistory", "history", "historyList", "historyClose", "historyDelete"]) {
     if (!html.includes('id="' + elementId + '"')) errors.push("index.html: falta elemento " + elementId);
+  }
+  const historySource = await readFile("history.js", "utf8");
+  if (!historySource.includes('"delete_history"') || !historySource.includes('confirm: "BORRAR"')) {
+    errors.push("history.js: el borrado del historial debe usar delete_history y pedir confirmación BORRAR");
   }
 } catch (error) {
   errors.push("index.html: " + error.message);
