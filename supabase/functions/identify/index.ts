@@ -84,6 +84,8 @@ CERTEZA (obligatoria en cada candidato):
 - generation_code: código oficial de la generación (por ejemplo "B9", "MK8", "N61") solo si lo podés leer o la evidencia es clara; si no, vacío.
 - Si solo reconocés la marca, dejá model vacío, explicalo en uncertainty y nunca inventes un modelo.
 
+DIFERENCIAS (si hay más de un candidato): en "difference" explicá en una frase el rasgo visual que separa a ese candidato de los otros. Si es el único candidato, dejalo vacío. Sin porcentajes.
+
 REGLAS ANTI-ERROR DE MARCA (críticas):
 - La MARCA se decide primero y solo con evidencia: logo o texto legible en parrilla, portón, tapa de baúl, volante o llantas, o un diseño de parrilla/ópticas inconfundible de esa marca. Si el logo no es legible, NO afirmes que lo ves: escribí "logo no legible" en observations y bajá la confianza.
 - Nunca cites en visual_cues un emblema, logo o texto que no puedas leer en la foto. Citar un emblema inexistente es el error más grave.
@@ -101,7 +103,7 @@ Reglas estrictas:
 - Respondé en español.
 
 Formato exacto (usá "" o [] cuando un dato no se pueda determinar):
-{"vehicle_visible":true,"observations":[""],"candidates":[{"make":"","vehicle_type":"car","model":"","model_certainty":"","generation":"","generation_code":"","generation_certainty":"","years":"","year_estimate":"","body":"","trim_confident":false,"trim_options":[{"name":"","how_to_tell":""}],"engine_options":[{"engine":"","note":""}],"confidence":0.0,"visual_cues":[""]}],"market_note":"","uncertainty":"","ask_for":""}`;
+{"vehicle_visible":true,"observations":[""],"candidates":[{"make":"","vehicle_type":"car","model":"","model_certainty":"","generation":"","generation_code":"","generation_certainty":"","years":"","year_estimate":"","body":"","trim_confident":false,"trim_options":[{"name":"","how_to_tell":""}],"engine_options":[{"engine":"","note":""}],"confidence":0.0,"visual_cues":[""],"difference":""}],"market_note":"","uncertainty":"","ask_for":""}`;
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
@@ -183,12 +185,27 @@ function catalogItemMatchesCandidate(item:any,candidate:any) {
  return Boolean(item?.brand&&brandMatchesMake(item.brand,candidate?.make)&&(normalizeCatalogName(item.candidate)===key||!item.model||normalizeCatalogName(item.model.name)===normalizeCatalogName(candidate?.model)||(item.bavaria360?.records??[]).some((r:any)=>normalizeCatalogName(r.name).includes(bavariaModelKey(candidate?.model)))));
 }
 
+const BRAND_INDEX_TTL_MS = 5 * 60 * 1000;
+let brandIndexCache: { at: number; rows: any[] } | null = null;
+// Caché corta por instancia: evita releer toda la tabla de marcas en cada identificación.
+// Se invalida cuando la búsqueda de dominios oficiales escribe una marca nueva o actualizada.
+async function loadBrandIndex(): Promise<any[]> {
+  if (brandIndexCache && Date.now() - brandIndexCache.at < BRAND_INDEX_TTL_MS) return brandIndexCache.rows;
+  const { data, error } = await admin
+    .from("brands").select("id,name,country,aliases,data_status,official_domains,registry_slug,official_domain_source_url,official_domain_verified_at").limit(1000);
+  if (error) throw error;
+  const rows: any[] = data ?? [];
+  brandIndexCache = { at: Date.now(), rows };
+  return rows;
+}
+function invalidateBrandIndex() {
+  brandIndexCache = null;
+}
+
 async function lookupCatalog(candidates: any[]) {
   const matches: any[] = [];
   try {
-    const { data: brands, error: brandError } = await admin
-      .from("brands").select("id,name,country,aliases,data_status,official_domains,registry_slug,official_domain_source_url,official_domain_verified_at").limit(1000);
-    if (brandError) throw brandError;
+    const brands = await loadBrandIndex();
     let bavariaIndex: any[] | null = null;
 
     for (const candidate of candidates.slice(0, 3)) {
@@ -413,6 +430,7 @@ async function resolveCandidateOfficialDomains(candidates: any[]) {
           official_domain_source_url: resolved.source_url,
         });
       }
+      invalidateBrandIndex();
       resolutions.push({
         make,
         status: "official_domain_resolved",
@@ -939,7 +957,9 @@ Deno.serve(async (req) => {
           ok: true,
           cached: true,
           duplicate: true,
-          saved: false,
+          saved: true,
+          status: "probable",
+          history_error: null,
           scan_id: previous.id,
           created_at: previous.created_at,
           provider: previous.result?.provider ?? null,
@@ -1111,6 +1131,7 @@ Deno.serve(async (req) => {
           .filter((e) => e.engine),
         confidence: Math.max(0, Math.min(1, Number(c?.confidence) || 0)),
         visual_cues: arr(c?.visual_cues, 6).map((x) => s(x, 120)).filter(Boolean),
+        difference: s(c?.difference, 180),
       }))
       .filter((c) => c.make || c.model)
       .sort((a, b) => b.confidence - a.confidence);
