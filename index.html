@@ -90,6 +90,7 @@ button:disabled{opacity:.38;transform:none}
 #strip img{height:58px;border-radius:9px;border-color:rgba(45,245,160,.35);background:#06150e}
 #capToolbar{color:#b7d7c7;font-weight:700;font-size:10px}
 #bClear{border-radius:8px}
+#bUndo{flex:0 0 auto;width:auto;padding:7px 11px;font-size:11px;border-radius:8px}
 #msg{background:radial-gradient(ellipse at 50% 35%,rgba(5,90,55,.42),transparent 55%),linear-gradient(160deg,#06130d,#020504)}
 #msg h1{font-family:ui-monospace,Menlo,monospace;font-size:clamp(28px,7vw,40px);letter-spacing:.32em}
 #msg p{max-width:340px;color:#b9d8c8;font-family:Inter,ui-sans-serif,system-ui,sans-serif;font-size:13px;line-height:1.65}
@@ -144,7 +145,7 @@ button:disabled{opacity:.38;transform:none}
   </div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
-    <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><span class="capActions"><button id="bGal" type="button">GALERÍA</button><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></span><input id="fileIn" type="file" accept="image/*" class="hidden"></div>
+    <div id="capToolbar"><span id="capCount">0 / 4 FOTOS</span><span class="capActions"><button id="bGal" type="button">GALERÍA</button><button id="bUndo" class="hidden" type="button">QUITAR ÚLTIMA</button><button id="bClear" class="hidden" type="button">VACIAR FOTOS</button></span><input id="fileIn" type="file" accept="image/*" class="hidden"></div>
     <button id="bId" disabled>IDENTIFICAR CON JARVIS</button>
     <div id="info" role="status" aria-live="polite">Encuadrá el vehículo completo. Podés capturar una vista lateral, frontal o trasera aunque el detector no lo marque.</div>
     <div class="row">
@@ -372,6 +373,7 @@ function refreshCaptureUI(){
     $('strip').appendChild(im);
   });
   $('bId').disabled=caps.length===0;
+  $('bUndo').classList.toggle('hidden',caps.length===0);
   $('bClear').classList.toggle('hidden',caps.length===0);
   const ready=v.readyState>=2&&!!v.videoWidth&&!!v.videoHeight;
   $('bCap').disabled=!scannerCore.canCapture(caps.length,MAX_CAPS,ready);
@@ -438,14 +440,29 @@ $('fileIn').onchange=async e=>{
   }
 };
 $('resClose').onclick=()=>{$('resPanel').classList.add('hidden');window.JCS_hold=false;updInfo()};
+// Estos botones solo tocan las fotos capturadas en esta sesión (memoria temporal).
+// Nunca llaman al servidor ni borran escaneos guardados en el historial.
+$('bUndo').onclick=()=>{
+  if(!caps.length)return;
+  caps.pop();
+  window.lastCap=caps.length?caps[caps.length-1]:null;
+  window.JCS_captures=caps;
+  window.JCS_hold=caps.length>0;
+  refreshCaptureUI();
+  updInfo();
+  $('info').textContent='Quitamos la última foto de esta sesión. Tu historial guardado no se modificó.';
+};
 $('bClear').onclick=()=>{
+  const total=caps.length;
+  if(!total)return;
+  if(!window.confirm('¿Quitar las '+total+' foto(s) de esta sesión? Solo se quitan de la memoria temporal del escáner. Tu historial guardado no se borra.'))return;
   caps.length=0;
   window.lastCap=null;
   window.JCS_captures=caps;
   window.JCS_hold=false;
   refreshCaptureUI();
   updInfo();
-  $('info').textContent='Fotos borradas de la memoria temporal del escáner.';
+  $('info').textContent='Se quitaron '+total+' foto(s) de esta sesión. Tu historial guardado no se modificó.';
 };
 $('bScan').onclick=()=>{
   running=!running;$('bScan').textContent=running?'PAUSAR':'REANUDAR';

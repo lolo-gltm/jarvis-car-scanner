@@ -64,6 +64,10 @@ try {
     if (/SUPABASE_SERVICE_ROLE_KEY\s*=|KEY_ENC_SECRET\s*=|sb_secret_[A-Za-z0-9_-]{16,}/i.test(source)) {
       errors.push(file + ": posible secreto de servidor en el frontend");
     }
+    // El frontend nunca borra el historial del usuario: el borrado total existe solo en la función settings (y pide confirmación ahí).
+    if (/delete_data|from\(\s*["']scans["']\s*\)\s*\.delete\(/.test(source)) {
+      errors.push(file + ": el frontend no puede borrar escaneos guardados");
+    }
   }
 } catch (error) {
   errors.push("privacy check: " + error.message);
