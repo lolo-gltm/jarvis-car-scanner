@@ -38,8 +38,12 @@ try {
   if (!html.includes("scannerCore.canCapture") || !html.includes("drawImage(v,0,0,v.videoWidth")) {
     errors.push("index.html: la captura debe conservar la foto completa y no depender del detector");
   }
-  for (const elementId of ["bHistory", "history", "historyList", "historyClose"]) {
+  for (const elementId of ["bHistory", "history", "historyList", "historyClose", "historyDelete"]) {
     if (!html.includes('id="' + elementId + '"')) errors.push("index.html: falta elemento " + elementId);
+  }
+  const historySource = await readFile("history.js", "utf8");
+  if (!historySource.includes('"delete_history"') || !historySource.includes('confirm: "BORRAR"')) {
+    errors.push("history.js: el borrado del historial debe usar delete_history y pedir confirmación BORRAR");
   }
 } catch (error) {
   errors.push("index.html: " + error.message);
@@ -70,6 +74,10 @@ try {
     if (/sk-or-[A-Za-z0-9_-]{20,}/i.test(source)) errors.push(file + ": posible clave OpenRouter en el frontend");
     if (/SUPABASE_SERVICE_ROLE_KEY\s*=|KEY_ENC_SECRET\s*=|sb_secret_[A-Za-z0-9_-]{16,}/i.test(source)) {
       errors.push(file + ": posible secreto de servidor en el frontend");
+    }
+    // El frontend nunca borra el historial del usuario: el borrado total existe solo en la función settings (y pide confirmación ahí).
+    if (/delete_data|from\(\s*["']scans["']\s*\)\s*\.delete\(/.test(source)) {
+      errors.push(file + ": el frontend no puede borrar escaneos guardados");
     }
   }
 } catch (error) {

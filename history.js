@@ -226,6 +226,63 @@
   $("historyClose").addEventListener("click", () => $("history").classList.add("hidden"));
   $("historyRefresh").addEventListener("click", loadHistory);
   $("historyClear").addEventListener("click", clearAllUserData);
+  // Borrado total del historial: escaneos, fotos, inspecciones y el registro de cada consulta a la IA,
+  // incluido el de la última hora. No borra la clave, el modelo ni el garaje (BORRAR DATOS sí borra el garaje).
+  $("historyDelete").addEventListener("click", async () => {
+    const sb = window.JCS_sb;
+    const status = $("historyStatus");
+    const button = $("historyDelete");
+    if (!sb) {
+      status.textContent = "Conectá Supabase desde Configuración.";
+      showConfigAction(true);
+      return;
+    }
+    if (clearing) return;
+    if (typeof window.JCS_isIdentificationBusy === "function" && window.JCS_isIdentificationBusy()) {
+      status.textContent = "Esperá a que termine la identificación antes de borrar el historial.";
+      return;
+    }
+    const typed = window.prompt(
+      "Esto borra TODO tu historial: escaneos, fotos, inspecciones y el registro de cada consulta a la IA, incluido el de la última hora. No se puede deshacer. Tu clave de OpenRouter, tu modelo y tu garaje no se borran.\n\nPara confirmar, escribí BORRAR:"
+    );
+    if (typed === null) return;
+    if (typed.trim() !== "BORRAR") {
+      status.textContent = "No se borró nada: escribí BORRAR exactamente para confirmar.";
+      return;
+    }
+    clearing = true;
+    historyRequestId += 1;
+    button.disabled = true;
+    status.textContent = "Borrando historial y registros…";
+    try {
+      const { data, error } = await sb.functions.invoke("settings", {
+        body: { action: "delete_history", confirm: "BORRAR" }
+      });
+      let payload = data;
+      if (error) {
+        try { payload = await error.context.json(); } catch (_) { payload = null; }
+      }
+      if (error || !payload?.ok) {
+        const left = payload?.remaining || {};
+        status.textContent = payload?.error === "borrado_incompleto"
+          ? "El borrado quedó incompleto: quedan " + (left.scans || 0) + " escaneo(s), " + (left.photos || 0) + " foto(s) y " + (left.query_events || 0) + " registro(s). Volvé a tocar BORRAR HISTORIAL Y REGISTROS para reintentar."
+          : "No se pudo borrar el historial. Probá de nuevo en un momento.";
+        return;
+      }
+      if (typeof window.JCS_clearLocalCaptures === "function") window.JCS_clearLocalCaptures();
+      $("historyList").textContent = "";
+      const d = payload.deleted || {};
+      const memoryNote = typeof window.JCS_clearIdentificationMemory === "function" && !window.JCS_clearIdentificationMemory()
+        ? " La identificación sigue en curso: al terminar, volvé a tocar el botón para limpiar la memoria."
+        : "";
+      status.textContent = "Listo: se borraron " + (d.scans || 0) + " escaneo(s), " + (d.photos || 0) + " foto(s), " + (d.inspections || 0) + " inspección(es) y " + (d.query_events || 0) + " registro(s) de consulta. No queda ningún escaneo, foto ni registro de consultas. La clave, el modelo y el garaje se conservan." + memoryNote;
+    } catch (_) {
+      status.textContent = "No se pudo borrar el historial. Probá de nuevo en un momento.";
+    } finally {
+      clearing = false;
+      button.disabled = false;
+    }
+  });
   $("historyConfig").addEventListener("click", () => {
     $("history").classList.add("hidden");
     $("cfg").classList.remove("hidden");
