@@ -367,6 +367,8 @@ button:disabled{box-shadow:none}
 .history-actions #historyClear{border-color:rgba(225,125,112,.34);background:rgba(90,31,27,.28);color:#ffc0b8}
 .history-actions #historyClear:hover:not(:disabled){border-color:rgba(255,147,130,.68);background:rgba(112,38,32,.48);color:#ffe0db}
 .history-actions #historyClear:disabled{opacity:.5}
+.history-danger{margin-top:12px;width:100%;border-color:#7d3434;color:#ffb0b0}
+.history-danger:disabled{opacity:.5}
 
 </style>
 </head>
@@ -378,7 +380,7 @@ button:disabled{box-shadow:none}
   <div class="hud" id="top"><span class="status-group"><span class="dot off" id="dot"></span><span id="st">EN ESPERA</span></span><span class="top-brand">JARVIS <small>CAR SCANNER</small></span><span id="fps">SISTEMA DE VISIÓN</span><button id="bHistory" aria-label="Abrir historial">HISTORIAL</button><button id="bCfg" aria-label="Abrir configuración" title="Configuración">⚙</button></div>
   <div id="bottom" class="hidden">
     <div id="strip"></div>
-    <div id="capToolbar"><div><span id="capCount">0 / 4 FOTOS</span><span id="capAngles">LATERAL · FRENTE · TRASERA</span></div><button id="bClear" class="hidden" type="button">BORRAR FOTOS</button></div>
+    <div id="capToolbar"><div><span id="capCount">0 / 4 FOTOS</span><span id="capAngles">LATERAL · FRENTE · TRASERA</span></div><button id="bClear" class="hidden" type="button">VACIAR FOTOS</button></div>
     <button id="bId" disabled>IDENTIFICAR CON JARVIS</button>
     <div id="info" role="status" aria-live="polite">Encuadrá el vehículo completo. Podés capturar una vista lateral, frontal o trasera aunque el detector no lo marque.</div>
     <div class="row">
@@ -453,6 +455,7 @@ button:disabled{box-shadow:none}
     </div>
   </div>
   <button id="historyConfig" class="history-config hidden" type="button">ABRIR CONFIGURACIÓN</button>
+  <button id="historyDelete" class="history-danger" type="button">BORRAR HISTORIAL Y REGISTROS</button>
   <div id="historyList"></div>
 </div>
 
@@ -679,13 +682,16 @@ $('bCap').onclick=()=>{
   }
 };
 $('bClear').onclick=()=>{
+  const total=caps.length;
+  if(!total)return;
+  if(!window.confirm('¿Vaciar las '+total+' foto(s) de esta sesión? Solo se quitan de la memoria temporal del escáner. Tu historial guardado no se borra.'))return;
   caps.length=0;
   window.lastCap=null;
   window.JCS_captures=caps;
   window.JCS_hold=false;
   refreshCaptureUI();
   updInfo();
-  $('info').textContent='Fotos borradas de la memoria temporal del escáner.';
+  $('info').textContent='Se vaciaron '+total+' foto(s) de esta sesión. Tu historial guardado no se modificó.';
 };
 const IMG_EXT=/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
 async function decodeFile(file){

@@ -83,15 +83,85 @@ async function throttle(uid: string, action: string, max: number) {
   return true;
 }
 
-// Borra fotos, historial y configuración del usuario (la clave cifrada incluida).
-async function wipeUser(uid: string) {
-  const { data: rows } = await admin.from("scans").select("photo_paths").eq("user_id", uid);
-  const paths = (rows ?? []).flatMap((r: any) => r.photo_paths ?? []);
-  for (let i = 0; i < paths.length; i += 100) {
-    await admin.storage.from("scan-photos").remove(paths.slice(i, i + 100));
+const PHOTO_BUCKET = "scan-photos";
+
+// Lista todas las fotos del usuario en Storage (uid/escaneo/n.jpg), aunque no figuren en la base.
+async function listUserPhotoPaths(uid: string): Promise<string[]> {
+  const found: string[] = [];
+  const folders = [uid];
+  while (folders.length) {
+    const folder = folders.pop()!;
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await admin.storage.from(PHOTO_BUCKET).list(folder, { limit: 1000, offset });
+      if (error) throw new Error("storage_list_failed");
+      const items = data ?? [];
+      for (const item of items) {
+        const path = folder + "/" + item.name;
+        if (item.id) found.push(path);
+        else folders.push(path);
+      }
+      if (items.length < 1000) break;
+    }
   }
-  await admin.from("scans").delete().eq("user_id", uid);
-  await admin.from("user_settings").delete().eq("user_id", uid);
+  return found;
+}
+
+async function countRows(table: string, uid: string): Promise<number> {
+  const { count, error } = await admin.from(table).select("user_id", { count: "exact", head: true }).eq("user_id", uid);
+  if (error) throw new Error("db_error");
+  return count ?? 0;
+}
+
+// Borra el historial y todos los registros de consultas del usuario: escaneos (con la petición
+// y la respuesta de la IA guardadas), fotos, inspecciones ligadas a escaneos y el registro de
+// cada consulta (rate_events). No toca la clave ni la configuración ni el garaje.
+// Si algo no se pudo borrar, complete es false y la acción no se da por terminada.
+async function wipeHistory(uid: string) {
+  const { data: scanRows, error: readError } = await admin.from("scans").select("photo_paths").eq("user_id", uid);
+  if (readError) throw new Error("db_error");
+  const knownPaths = [
+    ...(await listUserPhotoPaths(uid)),
+    ...(scanRows ?? []).flatMap((row: any) => row.photo_paths ?? []),
+  ];
+  // Solo se borran rutas dentro de la carpeta del propio usuario.
+  const ownPaths = [...new Set<string>(knownPaths)].filter((path) => path.startsWith(uid + "/"));
+
+  const { data: inspections, error: inspectionError } = await admin
+    .from("vehicle_inspections").delete().eq("user_id", uid).select("user_id");
+  if (inspectionError) throw new Error("db_error");
+  const { data: scans, error: scanError } = await admin
+    .from("scans").delete().eq("user_id", uid).select("user_id");
+  if (scanError) throw new Error("db_error");
+  const { data: events, error: eventError } = await admin
+    .from("rate_events").delete().eq("user_id", uid).select("user_id");
+  if (eventError) throw new Error("db_error");
+
+  let photosDeleted = 0;
+  let photosFailed = 0;
+  for (let i = 0; i < ownPaths.length; i += 100) {
+    const batch = ownPaths.slice(i, i + 100);
+    const { data, error } = await admin.storage.from(PHOTO_BUCKET).remove(batch);
+    if (error) photosFailed += batch.length;
+    else photosDeleted += (data ?? []).length;
+  }
+
+  const remaining = {
+    scans: await countRows("scans", uid),
+    query_events: await countRows("rate_events", uid),
+    inspections: await countRows("vehicle_inspections", uid),
+    photos: (await listUserPhotoPaths(uid)).length,
+  };
+  return {
+    complete: Object.values(remaining).every((n) => n === 0),
+    deleted: {
+      scans: scans?.length ?? 0,
+      photos: photosDeleted,
+      query_events: events?.length ?? 0,
+      inspections: inspections?.length ?? 0,
+    },
+    photos_failed: photosFailed,
+    remaining,
+  };
 }
 
 Deno.serve(async (req) => {
@@ -269,15 +339,29 @@ Deno.serve(async (req) => {
         return json({ models });
       }
 
+      case "delete_history": {
+        if (body.confirm !== "BORRAR") return json({ error: "confirmacion_requerida" }, 400);
+        const summary = await wipeHistory(uid);
+        if (!summary.complete) return json({ error: "borrado_incompleto", ...summary }, 500);
+        return json({ ok: true, ...summary });
+      }
+
       case "delete_data": {
         if (body.confirm !== "BORRAR") return json({ error: "confirmacion_requerida" }, 400);
-        await wipeUser(uid);
-        return json({ ok: true });
+        const summary = await wipeHistory(uid);
+        if (!summary.complete) return json({ error: "borrado_incompleto", ...summary }, 500);
+        const { error: settingsError } = await admin.from("user_settings").delete().eq("user_id", uid);
+        if (settingsError) throw new Error("db_error");
+        return json({ ok: true, ...summary });
       }
 
       case "delete_account": {
         if (body.confirm !== "BORRAR") return json({ error: "confirmacion_requerida" }, 400);
-        await wipeUser(uid);
+        const summary = await wipeHistory(uid);
+        // Sin borrado completo no se elimina la cuenta: así no quedan fotos huérfanas.
+        if (!summary.complete) return json({ error: "borrado_incompleto", ...summary }, 500);
+        const { error: settingsError } = await admin.from("user_settings").delete().eq("user_id", uid);
+        if (settingsError) throw new Error("db_error");
         const { error } = await admin.auth.admin.deleteUser(uid);
         if (error) throw new Error("db_error");
         return json({ ok: true });
