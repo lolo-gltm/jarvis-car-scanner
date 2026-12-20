@@ -15,6 +15,8 @@
     modelo_invalido: 'Modelo inválido.',
     openrouter_no_disponible: 'OpenRouter no responde ahora. Probá más tarde.',
     server_misconfigured: 'Falta configurar el secreto KEY_ENC_SECRET en Supabase.',
+    modelo_no_gratuito: 'Ese modelo no es gratuito o no acepta imágenes. Elegí un modelo gratuito con visión.',
+    no_se_pudo_verificar_precio_gratis: 'No pude verificar ahora si el modelo es gratuito. Probá de nuevo en un momento.',
     error_interno: 'Error interno del servidor.'
   };
   const say = (id, text, cls) => { const e = $(id); e.textContent = text || ''; e.className = cls || ''; };
