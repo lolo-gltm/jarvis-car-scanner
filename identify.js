@@ -174,6 +174,12 @@
   }
   let busy = false;
   const done = new Map(); // huella de fotos -> HTML del resultado (evita escaneos duplicados)
+  window.JCS_isIdentificationBusy = () => busy;
+  window.JCS_clearIdentificationMemory = () => {
+    if (busy) return false;
+    done.clear();
+    return true;
+  };
   const retryUntil = { t: 0 };
 
   async function run() {

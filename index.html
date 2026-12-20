@@ -363,6 +363,11 @@ button:disabled{box-shadow:none}
 }
 @media(prefers-reduced-motion:reduce){button{transition:none}#msg:before{animation:none}}
 
+
+.history-actions #historyClear{border-color:rgba(225,125,112,.34);background:rgba(90,31,27,.28);color:#ffc0b8}
+.history-actions #historyClear:hover:not(:disabled){border-color:rgba(255,147,130,.68);background:rgba(112,38,32,.48);color:#ffe0db}
+.history-actions #historyClear:disabled{opacity:.5}
+
 </style>
 </head>
 <body>
@@ -442,6 +447,7 @@ button:disabled{box-shadow:none}
   <div class="history-head">
     <div><h2>HISTORIAL JARVIS</h2><p id="historyStatus">Tus escaneos privados.</p></div>
     <div class="history-actions">
+      <button id="historyClear" type="button" aria-label="Borrar todos tus datos">BORRAR DATOS</button>
       <button id="historyRefresh" type="button">ACTUALIZAR</button>
       <button id="historyClose" type="button">CERRAR</button>
     </div>
@@ -638,6 +644,16 @@ function refreshCaptureUI(){
   $('bCap').disabled=!scannerCore.canCapture(caps.length,MAX_CAPS,ready);
   $('bCap').textContent=caps.length>=MAX_CAPS?'LÍMITE 4/4':caps.length?'AGREGAR FOTO':'CAPTURAR FOTO';
 }
+window.JCS_clearLocalCaptures = () => {
+  caps.length = 0;
+  window.lastCap = null;
+  window.JCS_captures = caps;
+  window.JCS_hold = false;
+  refreshCaptureUI();
+  updInfo();
+  $('info').textContent = 'Capturas temporales borradas de la memoria del dispositivo.';
+  return true;
+};
 $('bCap').onclick=()=>{
   window.JCS_hold=false;
   if(caps.length>=MAX_CAPS){refreshCaptureUI();return}

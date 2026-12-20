@@ -35,3 +35,7 @@ jobs:
         run: deno test supabase/functions/identify/catalog_research_test.ts
       - name: Test official brand website resolution
         run: deno test supabase/functions/identify/brand_registry_test.ts
+      - name: Type-check privacy deletion function
+        run: deno check supabase/functions/privacy-delete/index.ts
+      - name: Test privacy deletion safety helpers
+        run: deno test supabase/functions/privacy-delete/privacy_helpers_test.ts

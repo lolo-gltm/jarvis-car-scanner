@@ -1,7 +1,8 @@
-// JARVIS Car Scanner · Historial privado de escaneos
+// JARVIS Car Scanner · Historial privado y borrado de datos personales
 (() => {
   const $ = (id) => document.getElementById(id);
   let historyRequestId = 0;
+  let clearing = false;
   const showConfigAction = (visible) => $("historyConfig").classList.toggle("hidden", !visible);
   const formatDate = (value) => {
     const date = new Date(value);
@@ -66,7 +67,6 @@
       open.type = "button";
       const view = node("div", "scan-result hidden");
       open.addEventListener("click", () => {
-        // Se reconstruye desde el registro guardado: no se vuelve a consultar la IA.
         if (!view.dataset.ready) { view.innerHTML = window.JCS_renderResult(identification); view.dataset.ready = "1"; }
         const hidden = view.classList.toggle("hidden");
         open.textContent = hidden ? "ABRIR FICHA" : "CERRAR FICHA";
@@ -112,40 +112,110 @@
       }
 
       status.textContent = "Cargando tus escaneos…";
-      const { data: scans, error } = await sb
-        .from("scans")
+      const { data: scans, error } = await sb.from("scans")
         .select("id,created_at,kind,title,confidence,vin,result,photo_paths")
-        .order("created_at", { ascending: false })
-        .limit(50);
+        .order("created_at", { ascending: false }).limit(50);
       if (error) throw error;
       if (requestId !== historyRequestId) return;
 
       if (!scans?.length) {
-        status.textContent = "Todavía no hay escaneos guardados. Cuando identifiques un auto, aparecerá acá con sus fotos.";
+        status.textContent = "Todavía no hay escaneos guardados. Cuando identifiques un vehículo, aparecerá acá.";
         return;
       }
 
       status.textContent = scans.length + " escaneo(s) guardado(s). Las fotos son privadas y solo se comparten con enlaces temporales.";
-      // Cargar enlaces firmados en lotes para evitar 50 rondas secuenciales de red.
       for (let offset = 0; offset < scans.length; offset += 10) {
         const batch = await Promise.all(scans.slice(offset, offset + 10).map(async (scan) => {
           const paths = Array.isArray(scan.photo_paths) ? scan.photo_paths.slice(0, 4) : [];
           const signedPhotos = await Promise.all(paths.map(async (path) => {
-            const { data, error: signError } = await sb.storage
-              .from("scan-photos")
-              .createSignedUrl(path, 3600);
+            const { data, error: signError } = await sb.storage.from("scan-photos").createSignedUrl(path, 3600);
             return !signError && data?.signedUrl ? { path, url: data.signedUrl } : null;
           }));
           return { scan, signedPhotos };
         }));
         if (requestId !== historyRequestId) return;
-        batch.forEach(({ scan, signedPhotos }) => {
-          list.append(buildCard(scan, signedPhotos.filter(Boolean)));
-        });
+        batch.forEach(({ scan, signedPhotos }) => list.append(buildCard(scan, signedPhotos.filter(Boolean))));
       }
     } catch (error) {
       if (requestId !== historyRequestId) return;
       status.textContent = "No pude cargar el historial: " + (error?.message || "error desconocido");
+    }
+  }
+
+  async function clearAllUserData() {
+    if (clearing) return;
+    const sb = window.JCS_sb;
+    if (!sb) {
+      $("historyStatus").textContent = "Conectá Supabase desde Configuración.";
+      showConfigAction(true);
+      return;
+    }
+    if (typeof window.JCS_isIdentificationBusy === "function" && window.JCS_isIdentificationBusy()) {
+      $("historyStatus").textContent = "Esperá a que termine la identificación antes de borrar los datos.";
+      return;
+    }
+
+    const confirmed = window.confirm(
+      "¿Borrar permanentemente todos tus datos guardados por JARVIS?\n\n" +
+      "Se eliminarán escaneos, solicitudes y respuestas de IA guardadas, fotos, consultas VIN, vehículos del garaje e inspecciones. " +
+      "También se quitarán las entradas de caché VIN relacionadas.\n\n" +
+      "Tu cuenta, clave de IA cifrada y modelo elegido se conservarán. Los contadores anti-abuso de los últimos 60 minutos se mantienen hasta que caduquen. " +
+      "Esta acción no puede borrar registros internos de OpenRouter ni logs técnicos externos. No se puede deshacer."
+    );
+    if (!confirmed) return;
+
+    clearing = true;
+    historyRequestId += 1;
+    const button = $("historyClear");
+    const previousLabel = button.textContent;
+    button.disabled = true;
+    button.textContent = "BORRANDO…";
+    $("historyList").textContent = "";
+    $("historyStatus").textContent = "Borrando tus datos guardados y archivos privados…";
+    showConfigAction(false);
+
+    try {
+      const { data, error } = await sb.functions.invoke("privacy-delete", { body: { confirm: true } });
+      if (error) {
+        let code = error.message || "error_interno";
+        try {
+          const details = await error.context.json();
+          code = details.error || code;
+        } catch (_) {}
+        const messages = {
+          no_autenticado: "Tu sesión venció. Ingresá otra vez y repetí el borrado.",
+          storage_list_failed: "No se pudieron revisar todas tus fotos privadas. No se borró el historial de la base de datos; probá nuevamente.",
+          storage_delete_failed: "No se pudieron borrar todas las fotos. El borrado de datos se detuvo; probá nuevamente.",
+          user_data_read_failed: "No se pudieron leer tus registros. No se completó el borrado.",
+          user_data_delete_failed: "El borrado quedó incompleto. Volvé a intentarlo para terminar la limpieza.",
+          vin_cache_delete_failed: "Se borraron parte de tus datos, pero no se pudo completar la limpieza de VIN. Volvé a intentarlo.",
+          rate_counter_cleanup_failed: "Se borraron parte de tus datos, pero no se pudo completar la limpieza de contadores antiguos.",
+          rate_counter_check_failed: "No se pudo verificar el cierre del borrado. Actualizá el historial para comprobarlo.",
+          error_interno: "No se pudo completar el borrado por un error del servidor."
+        };
+        throw new Error(messages[code] || "No se pudo completar el borrado. Código: " + code);
+      }
+      if (!data?.ok) throw new Error("El servidor no confirmó el borrado.");
+
+      if (typeof window.JCS_clearIdentificationMemory === "function" && !window.JCS_clearIdentificationMemory()) {
+        throw new Error("La identificación sigue en curso. Volvé a abrir el historial y repetí el borrado.");
+      }
+      if (typeof window.JCS_clearLocalCaptures === "function") window.JCS_clearLocalCaptures();
+
+      const d = data.deleted || {};
+      $("historyList").textContent = "";
+      $("historyStatus").textContent =
+        "Limpieza completada: " + (d.scans || 0) + " escaneos, " +
+        (d.photos || 0) + " fotos, " + (d.garage_vehicles || 0) + " vehículos del garaje y " +
+        (d.inspections || 0) + " inspecciones eliminados. También se borraron las entradas VIN relacionadas y los contadores antiguos. " +
+        "La cuenta y la clave de IA siguen guardadas; los contadores de la última hora se conservan temporalmente.";
+    } catch (error) {
+      $("historyStatus").textContent = error?.message || "No se pudo completar el borrado.";
+      await loadHistory();
+    } finally {
+      clearing = false;
+      button.disabled = false;
+      button.textContent = previousLabel;
     }
   }
 
@@ -155,6 +225,7 @@
   });
   $("historyClose").addEventListener("click", () => $("history").classList.add("hidden"));
   $("historyRefresh").addEventListener("click", loadHistory);
+  $("historyClear").addEventListener("click", clearAllUserData);
   $("historyConfig").addEventListener("click", () => {
     $("history").classList.add("hidden");
     $("cfg").classList.remove("hidden");
@@ -163,6 +234,6 @@
     if (!$("history").classList.contains("hidden")) return loadHistory();
   };
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") $("history").classList.add("hidden");
+    if (event.key === "Escape" && !clearing) $("history").classList.add("hidden");
   });
 })();
