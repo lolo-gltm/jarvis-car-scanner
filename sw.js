@@ -1,6 +1,6 @@
 // JARVIS Car Scanner · Service Worker
 // Cachea solo el shell de la app; nunca guarda fotos, tokens ni respuestas privadas.
-const CACHE_NAME = "jcs-shell-v13";
+const CACHE_NAME = "jcs-shell-v14";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const SHELL_FILES = [
   "./config.js",
   "./settings.js",
   "./identify.js",
+  "./fullsheet.js",
   "./scanner-core.js"
 ];
 

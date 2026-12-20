@@ -382,7 +382,7 @@ button:disabled{box-shadow:none}
       <button id="bGal" type="button">GALERÍA</button>
       <button id="bFlip" aria-label="Cambiar entre cámara trasera y frontal">CAMBIAR</button>
     </div>
-    <input id="fGal" type="file" accept="image/*" multiple hidden>
+    <input id="fGal" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:-9999px" aria-hidden="true" tabindex="-1">
   </div>
   <div id="msg">
     <div class="welcome-brand"><span class="welcome-mark" aria-hidden="true"><svg viewBox="0 0 120 64" role="img"><path d="M12 43h8l8-18c2-5 6-8 12-8h38c6 0 10 3 13 8l8 18h9v9h-9a11 11 0 0 1-22 0H42a11 11 0 0 1-22 0h-8z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path d="M34 25h43c4 0 6 2 8 6l5 12H26l5-12c1-4 3-6 3-6z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="31" cy="52" r="5" fill="currentColor"/><circle cx="86" cy="52" r="5" fill="currentColor"/></svg></span><span><b>LOLO PRODUCTION</b><small>AUTOMOTIVE INTELLIGENCE</small></span></div>
@@ -671,31 +671,53 @@ $('bClear').onclick=()=>{
   updInfo();
   $('info').textContent='Fotos borradas de la memoria temporal del escáner.';
 };
-function loadFile(file){
-  return new Promise((res,rej)=>{
-    if(!file||!/^image\//.test(file.type))return rej(new Error('El archivo no es una imagen'));
+const IMG_EXT=/\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
+async function decodeFile(file){
+  // Android: createImageBitmap decodifica reduciendo tamaño y gasta menos memoria que <img>.
+  if(window.createImageBitmap){
+    try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(_){}
+  }
+  return await new Promise((res,rej)=>{
     const url=URL.createObjectURL(file),im=new Image();
-    im.onload=()=>{
-      try{
-        const size=scannerCore.imageSize(im.naturalWidth,im.naturalHeight,1600);
-        const cv=document.createElement('canvas');cv.width=size.width;cv.height=size.height;
-        cv.getContext('2d',{alpha:false}).drawImage(im,0,0,cv.width,cv.height);
-        res({url:cv.toDataURL('image/jpeg',0.86),warn:qualityText(measure(cv,cv.width,cv.height))});
-      }catch(e){rej(e)}finally{URL.revokeObjectURL(url)}
-    };
-    im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('No pude abrir la imagen'))};
+    im.onload=()=>{res(im);setTimeout(()=>URL.revokeObjectURL(url),1000)};
+    im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error(/hei[cf]$/i.test(file.name||'')||/hei[cf]/i.test(file.type||'')?'formato HEIC no compatible con Chrome; elegí una foto JPG o sacala con la cámara de JARVIS':'no pude abrir la imagen'))};
     im.src=url;
   });
 }
-$('bGal').onclick=()=>{if(caps.length>=MAX_CAPS){$('info').textContent='Ya hay 4 fotos. Borrá alguna para agregar otra.';return}$('fGal').click()};
+async function loadFile(file){
+  if(!file)throw new Error('archivo vacío');
+  // Algunas galerías de Android entregan el archivo sin tipo: se acepta por extensión.
+  if(file.type&&!/^image\//.test(file.type))throw new Error('el archivo no es una imagen');
+  if(!file.type&&file.name&&!IMG_EXT.test(file.name))throw new Error('el archivo no es una imagen');
+  const im=await decodeFile(file);
+  const w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;
+  if(!w||!h)throw new Error('imagen sin tamaño válido');
+  const size=scannerCore.imageSize(w,h,1600);
+  const cv=document.createElement('canvas');cv.width=size.width;cv.height=size.height;
+  cv.getContext('2d',{alpha:false}).drawImage(im,0,0,cv.width,cv.height);
+  if(im.close)try{im.close()}catch(_){}
+  return {url:cv.toDataURL('image/jpeg',0.86),warn:qualityText(measure(cv,cv.width,cv.height))};
+}
+// Antes de abrir la galería se apaga la cámara: en Android, cámara + detector + selector
+// de fotos pueden quedarse sin memoria y Chrome recarga la página perdiendo la foto elegida.
+function openGallery(){
+  if(caps.length>=MAX_CAPS){$('info').textContent='Ya hay 4 fotos. Borrá alguna para agregar otra.';return}
+  if(stream){running=false;try{stream.getTracks().forEach(t=>t.stop())}catch(_){}stream=null;v.srcObject=null;$('bScan').textContent='USAR CÁMARA';setStatus('MODO GALERÍA',false)}
+  window.JCS_hold=true;
+  $('info').textContent='Abriendo la galería… Elegí una o más fotos del vehículo.';
+  const input=$('fGal');
+  try{if(typeof input.showPicker==='function')input.showPicker();else input.click()}catch(_){input.click()}
+}
+$('bGal').onclick=openGallery;
 $('fGal').onchange=async e=>{
   const files=Array.from(e.target.files||[]).slice(0,MAX_CAPS-caps.length);e.target.value='';
-  if(!files.length)return;
+  if(!files.length){$('info').textContent='No se eligió ninguna foto. Tocá GALERÍA para intentarlo de nuevo.';return}
   window.JCS_hold=true;
+  $('info').textContent='Preparando '+files.length+' foto(s)…';
   const warns=[];let added=0;
   for(const f of files){
     try{const r=await loadFile(f);caps.push(r.url);window.lastCap=r.url;added++;if(r.warn)warns.push('foto '+caps.length+': '+r.warn)}
-    catch(err){warns.push(f.name+': '+err.message)}
+    catch(err){warns.push((f.name||'foto')+': '+(err&&err.message||'error'))}
   }
   window.JCS_captures=caps;refreshCaptureUI();
   $('info').textContent=added+' foto(s) de la galería agregadas ('+caps.length+'/'+MAX_CAPS+'). '+(warns.length?'⚠ '+warns.join(' · ')+'. ':'')+'Tocá IDENTIFICAR CON JARVIS cuando quieras.';
@@ -704,7 +726,7 @@ $('bStartGal').onclick=()=>{
   $('msg').classList.add('hidden');$('bottom').classList.remove('hidden');
   $('bScan').textContent='USAR CÁMARA';setStatus('MODO GALERÍA',false);
   $('info').textContent='Modo galería: elegí una o más fotos del mismo vehículo. Una vista lateral alcanza para intentar la identificación.';
-  refreshCaptureUI();$('fGal').click();
+  refreshCaptureUI();openGallery();
 };
 $('bScan').onclick=()=>{
   if(!stream){$('bScan').textContent='PAUSAR';start();return}
@@ -728,6 +750,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 </script>
 <script src="settings.js"></script>
 <script src="identify.js"></script>
+<script src="fullsheet.js"></script>
 <script src="history.js"></script>
 </body>
 </html>

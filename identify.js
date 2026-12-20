@@ -57,7 +57,7 @@
     const m = matches[0];
     let h = '<section class="sheet"><div class="result-heading"><span>FICHA TÉCNICA</span><span>ENCICLOPEDIA JARVIS</span></div>';
     if (!m) {
-      h += '<p class="sheet-empty">' + badge('na') + ' Este vehículo todavía no está en la enciclopedia JARVIS. Los datos de arriba son la estimación visual de la IA.</p>';
+      h += '<p class="sheet-empty">' + badge('na') + ' Este vehículo todavía no está en la enciclopedia JARVIS. Tocá <b>VER FICHA COMPLETA</b> para buscar fotos, motor y datos técnicos en Wikipedia.</p>';
       const research = catalog?.research;
       if (research?.note) h += '<p class="result-note">' + esc(research.note) + '</p>';
       return h + '</section>';
@@ -100,7 +100,7 @@
           (specs ? '<ul>' + specs + '</ul>' : '') + (v.source_url ? '<small>' + link(v.source_url, v.source_name || 'fuente de la versión') + '</small>' : '') + '</details>';
       });
     } else {
-      h += '<p class="result-note">' + badge('na') + ' Motor, potencia, torque, transmisión, tracción y prestaciones: todavía sin datos con fuente en la enciclopedia para esta generación.</p>';
+      h += '<p class="result-note">' + badge('na') + ' Motor, potencia, torque, transmisión, tracción y prestaciones: todavía sin datos con fuente en la enciclopedia para esta generación. Tocá <b>VER FICHA COMPLETA</b> para buscarlos en Wikipedia.</p>';
     }
     const legacy = m.bavaria360;
     if (legacy?.records?.length) {
@@ -111,6 +111,7 @@
     return h + '</section>';
   }
 
+  window.JCS_renderSheet = renderSheet;
   function render(r) {
     const candidates = Array.isArray(r.candidates) ? r.candidates.slice(0, 3) : [];
     const observations = Array.isArray(r.observations) ? r.observations : [];
@@ -143,6 +144,7 @@
         (cues.length ? '<p class="result-cues"><b>' + (index === 0 ? 'Rasgos que lo respaldan:' : 'Por qué podría ser este:') + '</b> ' + cues.map(esc).join(' · ') + '</p>' : '') +
         (trims.length ? '<p class="result-cues"><b>Versión' + (candidate.trim_confident ? ' (insignia visible):' : ' posible:') + '</b> ' + trims.map(t => esc(t.name) + (t.how_to_tell ? ' <small>(' + esc(t.how_to_tell) + ')</small>' : '')).join(' · ') + '</p>' : '') +
         (engines.length ? '<p class="result-cues"><b>Motorización probable:</b> ' + engines.map(e => esc(e.engine) + (e.note ? ' <small>(' + esc(e.note) + ')</small>' : '')).join(' · ') + '</p>' : '') +
+        (candidate.model && typeof window.JCS_fsRegister === 'function' ? '<button type="button" class="fs-open" data-fs="' + window.JCS_fsRegister(candidate, index === 0 ? r.catalog : null) + '">VER FICHA COMPLETA · FOTOS Y MOTOR</button>' : '') +
         '</article>';
     });
     if (r.market_note) h += '<div class="result-note"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';

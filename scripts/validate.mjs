@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const files = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "sw.js"];
+const files = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "sw.js", "fullsheet.js"];
 const errors = [];
 
 for (const file of files) {

@@ -68,6 +68,12 @@ ANÁLISIS ESPECÍFICO DE UNA VISTA LATERAL DE AUTO:
 - Usá el conjunto de rasgos, no una llanta o accesorio aislado. Considerá cambios de generación y facelift cuando la carrocería los permita distinguir.
 - Si la vista lateral no permite determinar la generación exacta, identificá igualmente marca y modelo/familia y explicá qué ángulo adicional ayudaría a precisar la generación. No conviertas esa incertidumbre en un rechazo de la identificación.
 Para fotos frontales observá parrilla, faros, capó, paragolpes, tomas de aire y emblemas. Para fotos traseras observá ópticas, portón/baúl, luneta, paragolpes, difusor, escape y emblemas. Para motos observá arquitectura del motor, cilindros bóxer o en línea, carenado, depósito, escape, basculante, transmisión final, faro, chasis y emblemas.
+PICKUPS Y SUV PARECIDAS (Amarok, Ranger, Hilux, Frontier/Navara, L200/Triton, S10, D-Max, BT-50, Alaskan, Tacoma, Tundra, F-150, Maverick, Montana, Oroch, Strada, Toro, Saveiro, Hilux SW4, Trailblazer, Everest):
+- El TEXTO LEGIBLE MANDA sobre la silueta: nombre estampado en el portón trasero (AMAROK, RANGER, HILUX, NAVARA, FRONTIER, TRITON, S10, ALASKAN), logo de la parrilla y del volante, inscripciones en puertas o guardabarros. Si leés un nombre o logo, ese es el candidato principal.
+- Sin texto legible, compará el logo y la parrilla: VW (círculo con V y W) con parrilla horizontal de lamas que une los faros = Amarok; Ford (óvalo) con faros en C = Ranger; Nissan con parrilla en V cromada "V-motion" y faros tipo bumerán = Frontier/Navara; Toyota (tres óvalos) con parrilla trapezoidal grande = Hilux.
+- Amarok 1.ª gen. (2010–, en Argentina se sigue fabricando con restyling 2016 y V6): faros rectangulares unidos por la parrilla, cabina con caja larga y pasos de rueda poco marcados. Amarok 2.ª gen. (2022+, comparte base con la Ranger 2022+): tira LED que cruza la parrilla, pasos de rueda cuadrados. Un "Amarok 2022" en Sudamérica puede ser de cualquiera de las dos.
+- Si dudás entre dos marcas de pickup, devolvé ambas como candidatos y en ask_for pedí el frente o el portón trasero con el nombre.
+
 Devolvé SOLO un objeto JSON válido, sin texto extra ni markdown.
 
 Método, en este orden:
