@@ -327,60 +327,6 @@ function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
   if (!candidate?.make || !candidate?.model) return false;
   const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
   if (!match || !match.model) return true;
-  const generation = findGeneration(match.generations ?? [], candidate.generation) ?? (match.generations ?? [])[0];
-  if (!generation) return true;
-  const versions = (match.versions ?? []).filter((item: any) => item.data_status === 'verified' || item.data_status === 'partial');
-  if (!versions.length) return true;
-  return versions.some((version: any) =>
-    !(version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) ||
-    !(version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
-  );
-}
-
-function catalogNeedsResearch(candidates: any[], catalog: any) {
-  return candidates.slice(0, 2).some((candidate: any) => candidateNeedsCatalogResearch(candidate, catalog));
-}
-function researchCacheKey(candidate: any) {
-  return normalizeCatalogName([candidate?.make, candidate?.model, candidate?.generation].filter(Boolean).join("|")).slice(0, 240);
-}
-async function wikiApi(language: string, params: Record<string, string>) {
-  const url = new URL("https://" + language + ".wikipedia.org/w/api.php");
-  for (const [key, value] of Object.entries({ ...params, format: "json", formatversion: "2" })) url.searchParams.set(key, value);
-  const response = await fetch(url.toString(), {
-    headers: { "Accept": "application/json", "User-Agent": "JARVISCarScanner/1.0 (https://lolo-gltm.github.io/jarvis-car-scanner/)" },
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!response.ok) throw new Error("wikipedia_http_" + response.status);
-  return await response.json();
-}
-function wikipediaCandidateScore(item: any, candidate: any) {
-  const title = normalizeCatalogName(item?.title);
-  const snippet = normalizeCatalogName(String(item?.snippet ?? "").replace(/<[^>]+>/g, " "));
-  const make = normalizeCatalogName(candidate?.make);
-  const model = normalizeCatalogName(candidate?.model);
-  if (!title || !model || !title.includes(model)) return 0;
-  if (make && !title.includes(make) && !snippet.includes(make)) return 0;
-  return 100 + (make && title.includes(make) ? 30 : 0);
-}
-async function findFreeWikipediaArticle(candidate: any) {
-  const query = [candidate.make, candidate.model, candidate.generation, candidate.years].filter(Boolean).join(" ");
-  for (const language of ["en", "es"]) {
-    try {
-      const result = await wikiApi(language, { action: "query", list: "search", srsearch: query, srlimit: "6", srnamespace: "0" });
-      const ranked = (result?.query?.search ?? [])
-        .map((item: any) => ({ item, score: wikipediaCandidateScore(item, candidate) }))
-        .filter((item: any) => item.score >= 100).sort((x: any, y: any) => y.score - x.score);
-      if (ranked.length) return { language, page: ranked[0].item };
-    } catch (error) {
-      console.error("Wikipedia API search error:", language, (error as Error).message);
-    }
-  }
-  return null;
-}
-function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
-  if (!candidate?.make || !candidate?.model) return false;
-  const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
-  if (!match || !match.model) return true;
   const facts = match.facts ?? [];
   const fields = new Set(facts.map((fact: any) => safeText(fact.field, 80).toLowerCase()));
   const hasHistory = Boolean(match.model.description);
@@ -753,7 +699,7 @@ Deno.serve(async (req) => {
         };
       }
     }
-    catalog = { ...catalog, research: { ...officialResearch, brand_domain_resolution: brandDomainResolution } };
+    catalog = { ...catalog, research: officialResearch };
     const identification = {
       vehicle_visible: parsed.vehicle_visible !== false,
       observations: arr(parsed.observations, 8).map((x) => s(x, 160)).filter(Boolean),
