@@ -159,7 +159,7 @@
 
     $('bCatalogFill').onclick = async () => {
       $('bCatalogFill').disabled = true;
-      say('catalogFillMsg', 'Buscando la siguiente ficha incompleta en fuentes oficiales…');
+      say('catalogFillMsg', 'Consultando la enciclopedia pública gratuita…');
       try {
         const { data, error } = await sb.functions.invoke('identify', { body: { action: 'catalog_backfill' } });
         if (error) {
@@ -180,8 +180,6 @@
         }
       } catch (error) {
         const messages = {
-          busqueda_no_activada: 'Activá la búsqueda web de Groq antes de completar la enciclopedia.',
-          sin_clave_groq: 'Guardá primero tu clave de Groq.',
           limite_de_consultas_publicas: 'Se alcanzó el límite de 20 consultas públicas por hora. Probá más tarde.',
         };
         say('catalogFillMsg', messages[error.message] || error.message, 'err');
