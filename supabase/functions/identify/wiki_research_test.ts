@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { cleanWikiMarkup, mapWikiFacts, parseWikiInfobox, scoreWikiCandidate } from "./wiki_research.ts";
+import { cleanWikiMarkup, mapWikiFacts, parseWikiInfobox, scoreWikiCandidate, wikipediaPageConfirmsGeneration } from "./wiki_research.ts";
 
 Deno.test("parsea campos de infobox y limpia enlaces/referencias", () => {
   const wikitext = [
@@ -35,4 +35,16 @@ Deno.test("prioriza la generación exacta sobre la ficha general del modelo", ()
 Deno.test("mantiene coincidencias generales cuando no se solicita una generación", () => {
   const score = scoreWikiCandidate("BMW 1 Series", "BMW compact passenger car.", { make: "BMW", model: "1 Series" });
   if (score <= 0) throw new Error("La ficha general debería ser válida para un candidato sin generación.");
+});
+
+Deno.test("una ficha general no confirma por sí sola una generación", () => {
+  if (wikipediaPageConfirmsGeneration("BMW 1 Series", "E87")) {
+    throw new Error("La ficha general no debe asociarse automáticamente a E87.");
+  }
+  if (!wikipediaPageConfirmsGeneration("BMW 1 Series (E87)", "E87")) {
+    throw new Error("El código E87 en el título sí debe confirmar la generación.");
+  }
+  if (!wikipediaPageConfirmsGeneration("BMW 1 Series 2004-2013", "E87", 2004, 2013)) {
+    throw new Error("Los años completos de una generación existente deben confirmarla.");
+  }
 });
