@@ -1,4 +1,4 @@
-// JARVIS Car Scanner · Fase 2 · cuenta, proveedor de IA (Groq u OpenRouter), clave y modelo
+// JARVIS Car Scanner · Fase 2 · cuenta, proveedor Groq, clave y modelo
 (() => {
   const $ = id => document.getElementById(id);
   const cfg = window.JCS_CONFIG || {};
@@ -7,16 +7,12 @@
 
   const ERR = {
     no_autenticado: 'Sesión vencida. Volvé a ingresar.',
-    formato_de_clave_invalido: 'La clave no tiene un formato válido (Groq empieza con gsk_ y OpenRouter con sk-or-).',
+    formato_de_clave_invalido: 'La clave de Groq debe comenzar con gsk_.',
     clave_rechazada_por_groq: 'Groq rechazó la clave. Revisá que esté completa y activa.',
     groq_no_disponible: 'Groq no responde ahora. Probá más tarde.',
-    clave_rechazada_por_openrouter: 'OpenRouter rechazó la clave. Revisá que esté completa y activa.',
     demasiados_intentos: 'Demasiados intentos. Probá de nuevo en un rato.',
     modelo_invalido: 'Modelo inválido.',
-    openrouter_no_disponible: 'OpenRouter no responde ahora. Probá más tarde.',
     server_misconfigured: 'Falta configurar el secreto KEY_ENC_SECRET en Supabase.',
-    modelo_no_gratuito: 'Ese modelo no es gratuito. Solo se permiten modelos de visión con entrada y salida a $0.',
-    no_se_pudo_verificar_precio_gratis: 'No se pudo comprobar el precio del modelo. No se guardó la selección.',
     error_interno: 'Error interno del servidor.'
   };
   const say = (id, text, cls) => { const e = $(id); e.textContent = text || ''; e.className = cls || ''; };
@@ -37,22 +33,21 @@
     $('secMain').classList.toggle('hidden', which !== 'main');
   }
 
-  const LABEL = { groq: 'Groq', openrouter: 'OpenRouter' };
-  function keyInfo(p) {
-    if (!saved) return { hasKey: false, last4: null };
-    return p === 'groq' ? (saved.groq || { hasKey: false }) : { hasKey: !!saved.hasKey, last4: saved.last4 };
+  const LABEL = { groq: 'Groq' };
+  function keyInfo() {
+    return saved?.groq || { hasKey: false, last4: null };
   }
   function renderProvider() {
-    $('pSel').value = provider;
-    $('kTitle').textContent = 'CLAVE DE ' + LABEL[provider].toUpperCase();
-    $('kIn').placeholder = provider === 'groq' ? 'gsk_...' : 'sk-or-...';
-    const k = keyInfo(provider);
-    say('keyState', k.hasKey ? 'Clave guardada: ····' + k.last4 : 'No hay clave de ' + LABEL[provider] + ' guardada.', k.hasKey ? 'ok' : '');
-    const active = saved && saved.provider === provider;
-    say('modelState', 'Modelo actual: ' + (active && currentModel ? currentModel : 'ninguno elegido para ' + LABEL[provider]));
-    say('pState', provider === 'groq'
-      ? 'Creá tu clave gratis en console.groq.com → API Keys. Groq no entrena con tus fotos. Envía hasta 3 fotos por consulta.'
-      : 'OpenRouter: solo modelos de visión con entrada y salida a $0. No se realizan búsquedas web facturables. Los modelos gratis pueden tener límites de uso.');
+    provider = 'groq';
+    $('pSel').value = 'groq';
+    $('kTitle').textContent = 'CLAVE DE GROQ';
+    $('kIn').placeholder = 'gsk_...';
+    const k = keyInfo();
+    say('keyState', k.hasKey ? 'Clave guardada: ····' + k.last4 : 'No hay clave de Groq guardada.', k.hasKey ? 'ok' : '');
+    say('modelState', 'Modelo actual: ' + (currentModel || 'ninguno elegido para Groq'));
+    say('pState', 'Groq analiza las fotos con el modelo de visión seleccionado. La búsqueda web de la enciclopedia usa GPT-OSS 20B y puede consumir tokens/crédito según el plan de Groq.');
+    $('catalogSearchEnabled').checked = !!saved?.catalogWebSearchEnabled;
+    $('bCatalogFill').disabled = !saved?.catalogWebSearchEnabled || !k.hasKey;
     $('mSearch').classList.add('hidden'); $('mList').classList.add('hidden'); say('mMsg', '');
   }
 
@@ -63,8 +58,8 @@
     say('keyState', 'Verificando…');
     try {
       saved = await call('get');
-      currentModel = saved.model;
-      provider = saved.model ? (saved.provider || 'openrouter') : 'groq';
+      provider = 'groq';
+      currentModel = saved.provider === 'groq' ? saved.model : null;
       renderProvider();
     } catch (e) { say('keyState', e.message, 'err'); }
   }
@@ -98,7 +93,7 @@
     sb.auth.onAuthStateChange((_ev, session) => { setTimeout(() => refreshState(session), 0); });
     sb.auth.getSession().then(({ data }) => refreshState(data.session));
 
-    $('pSel').onchange = e => { provider = e.target.value === 'openrouter' ? 'openrouter' : 'groq'; renderProvider(); };
+    $('pSel').value = 'groq';
 
     const creds = () => ({ email: $('aEmail').value.trim(), password: $('aPass').value });
     $('bIn').onclick = async () => {
@@ -120,49 +115,102 @@
 
     $('bKeySave').onclick = async () => {
       const key = $('kIn').value.trim();
-      if (!key) { say('kMsg', 'Pegá tu clave primero.', 'err'); return; }
-      const isGroq = key.startsWith('gsk_');
-      if (isGroq !== (provider === 'groq')) { say('kMsg', 'Esa clave no es de ' + LABEL[provider] + '. Cambiá el proveedor arriba o pegá la clave correcta.', 'err'); return; }
-      say('kMsg', 'Validando con ' + LABEL[provider] + '…');
+      if (!key) { say('kMsg', 'Pegá tu clave de Groq primero.', 'err'); return; }
+      if (!key.startsWith('gsk_')) { say('kMsg', 'Esta aplicación utiliza una clave de Groq (gsk_).', 'err'); return; }
+      say('kMsg', 'Validando con Groq…');
       try {
-        const r = await call('save_key', { key });
+        const result = await call('save_key', { key });
         $('kIn').value = '';
-        if (saved) { if (isGroq) saved.groq = { hasKey: true, last4: r.last4 }; else { saved.hasKey = true; saved.last4 = r.last4; } }
-        say('kMsg', 'Clave guardada de forma segura (····' + r.last4 + ').', 'ok');
-        say('keyState', 'Clave guardada: ····' + r.last4, 'ok');
+        if (saved) saved.groq = { hasKey: true, last4: result.last4 };
+        say('kMsg', 'Clave guardada de forma segura (····' + result.last4 + ').', 'ok');
+        renderProvider();
       } catch (e) { say('kMsg', e.message, 'err'); }
     };
     $('bKeyDel').onclick = async () => {
-      if (!confirm('¿Borrar la clave de ' + LABEL[provider] + ' guardada en el servidor?')) return;
+      if (!confirm('¿Borrar la clave de Groq guardada en el servidor?')) return;
       try {
-        await call('delete_key', { provider });
-        if (saved) { if (provider === 'groq') saved.groq = { hasKey: false }; else { saved.hasKey = false; saved.last4 = null; } }
-        say('kMsg', 'Clave borrada.', 'ok'); say('keyState', 'No hay clave de ' + LABEL[provider] + ' guardada.');
-      }
-      catch (e) { say('kMsg', e.message, 'err'); }
+        await call('delete_key', { provider: 'groq' });
+        if (saved) saved.groq = { hasKey: false };
+        say('kMsg', 'Clave de Groq borrada.', 'ok'); renderProvider();
+      } catch (e) { say('kMsg', e.message, 'err'); }
     };
 
     $('bModels').onclick = async () => {
       say('mMsg', 'Cargando modelos con visión…');
       try {
         const r = await call('list_models', { provider });
-        models = (r.models || []).filter(m => Number(m.in_per_m) === 0 && Number(m.out_per_m) === 0);
+        models = r.models || [];
         $('mSearch').classList.remove('hidden');
         $('mList').classList.remove('hidden');
         renderModels();
-        say('mMsg', models.length + ' modelos de visión gratuitos. Entrada y salida a $0.', 'ok');
+        say('mMsg', models.length + ' modelo(s) de visión disponibles en Groq.', 'ok');
       } catch (e) { say('mMsg', e.message, 'err'); }
     };
     $('mSearch').oninput = renderModels;
     $('mList').onchange = async e => {
       const id = e.target.value;
       try {
-        await call('set_model', { model: id, provider });
+        await call('set_model', { model: id, provider: 'groq' });
         currentModel = id;
-        if (saved) { saved.model = id; saved.provider = provider; }
+        if (saved) { saved.model = id; saved.provider = 'groq'; }
         say('modelState', 'Modelo actual: ' + id);
         say('mMsg', 'Modelo guardado.', 'ok');
       } catch (er) { say('mMsg', er.message, 'err'); }
+    };
+
+    $('catalogSearchEnabled').onchange = async () => {
+      const enabled = $('catalogSearchEnabled').checked;
+      $('catalogSearchEnabled').disabled = true;
+      try {
+        const result = await call('set_catalog_search', { enabled });
+        if (saved) saved.catalogWebSearchEnabled = result.enabled === true;
+        say('catalogFillMsg', result.enabled
+          ? 'Búsqueda oficial de Groq activada. Solo se ejecutará cuando falten datos en la enciclopedia.'
+          : 'Búsqueda web desactivada. Los modelos ya guardados seguirán consultándose desde Supabase.', 'ok');
+      } catch (error) {
+        $('catalogSearchEnabled').checked = !enabled;
+        say('catalogFillMsg', error.message, 'err');
+      } finally {
+        $('catalogSearchEnabled').disabled = false;
+        renderProvider();
+      }
+    };
+
+    $('bCatalogFill').onclick = async () => {
+      if (!saved?.catalogWebSearchEnabled) {
+        say('catalogFillMsg', 'Activá primero la búsqueda web de Groq.', 'err');
+        return;
+      }
+      $('bCatalogFill').disabled = true;
+      say('catalogFillMsg', 'Buscando la siguiente ficha incompleta en fuentes oficiales…');
+      try {
+        const { data, error } = await sb.functions.invoke('identify', { body: { action: 'catalog_backfill' } });
+        if (error) {
+          let detail = error.message;
+          try { const payload = await error.context.json(); detail = payload.error || detail; } catch (_) {}
+          throw new Error(detail);
+        }
+        if (data?.error) throw new Error(data.error);
+        if (data?.completed) {
+          say('catalogFillMsg', 'BAVARIA 360 no tiene más candidatos pendientes según los criterios actuales.', 'ok');
+        } else {
+          const candidate = data?.candidate || {};
+          const research = data?.research || {};
+          const label = [candidate.make, candidate.model, candidate.generation].filter(Boolean).join(' · ');
+          say('catalogFillMsg', label + ' — ' + (research.status || 'procesado') +
+            '. Registros guardados: ' + (research.saved_rows || 0) + '. ' +
+            (research.note || data.progress_note || ''), Number(research.saved_rows) > 0 ? 'ok' : '');
+        }
+      } catch (error) {
+        const messages = {
+          busqueda_no_activada: 'Activá la búsqueda web de Groq antes de completar la enciclopedia.',
+          sin_clave_groq: 'Guardá primero tu clave de Groq.',
+          demasiadas_investigaciones: 'Llegaste al límite de 4 investigaciones por hora.',
+        };
+        say('catalogFillMsg', messages[error.message] || error.message, 'err');
+      } finally {
+        $('bCatalogFill').disabled = !saved?.catalogWebSearchEnabled || !keyInfo().hasKey;
+      }
     };
   }
 
