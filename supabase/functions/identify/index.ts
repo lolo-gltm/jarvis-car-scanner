@@ -2,7 +2,7 @@
 // Recibe 1 a 4 fotos del mismo vehículo, descifra la clave del usuario en el servidor y consulta el modelo con visión.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
-import { mapWikiFacts, parseWikiInfobox } from "./wiki_research.ts";
+import { mapWikiFacts, parseWikiInfobox, scoreWikiCandidate } from "./wiki_research.ts";
 import { normalizeCatalogName, safeCatalogYear, safeText } from "./catalog_research.ts";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
@@ -351,13 +351,11 @@ async function wikiApi(language: string, params: Record<string, string>) {
 }
 
 function wikipediaCandidateScore(item: any, candidate: any) {
-  const title = normalizeCatalogName(item?.title);
-  const snippet = normalizeCatalogName(String(item?.snippet ?? "").replace(/<[^>]+>/g, " "));
-  const make = normalizeCatalogName(candidate?.make);
-  const model = normalizeCatalogName(candidate?.model);
-  if (!title || !model || !title.includes(model)) return 0;
-  if (make && !title.includes(make) && !snippet.includes(make)) return 0;
-  return 100 + (make && title.includes(make) ? 30 : 0);
+  return scoreWikiCandidate(
+    String(item?.title ?? ""),
+    String(item?.snippet ?? "").replace(/<[^>]+>/g, " "),
+    candidate,
+  );
 }
 
 async function findFreeWikipediaArticle(candidate: any) {
@@ -506,32 +504,51 @@ async function runFreePublicResearch(candidate: any, catalog: any) {
 }
 
 async function pickNextCatalogBackfillCandidate() {
-  const [brandsResult, modelsResult, generationsResult, versionsResult, specsResult, linksResult, cacheResult] = await Promise.all([
+  const [brandsResult, modelsResult, generationsResult, versionsResult, specsResult, linksResult, factsResult, cacheResult] = await Promise.all([
     admin.from("brands").select("id,name").limit(1000),
-    admin.from("models").select("id,brand_id,name,vehicle_type").order("id").limit(1000),
+    admin.from("models").select("id,brand_id,name,vehicle_type,description").order("id").limit(1000),
     admin.from("generations").select("id,model_id,code,name,start_year,end_year").order("start_year").limit(1500),
     admin.from("versions").select("id,generation_id").limit(2000),
     admin.from("spec_values").select("version_id").limit(12000),
     admin.from("version_engines").select("version_id").limit(5000),
-    admin.from("vehicle_research_cache").select("cache_key,expires_at").limit(2000),
+    admin.from("model_facts").select("model_id,generation_id,field").limit(12000),
+    admin.from("vehicle_research_cache").select("cache_key,expires_at").limit(4000),
   ]);
-  for (const result of [brandsResult, modelsResult, generationsResult, versionsResult, specsResult, linksResult, cacheResult]) {
+  for (const result of [brandsResult, modelsResult, generationsResult, versionsResult, specsResult, linksResult, factsResult, cacheResult]) {
     if (result.error) throw result.error;
   }
+
   const brandById = new Map((brandsResult.data ?? []).map((item: any) => [Number(item.id), item]));
   const generationsByModel = new Map<number, any[]>();
   for (const generation of generationsResult.data ?? []) {
     const values = generationsByModel.get(Number(generation.model_id)) ?? [];
-    values.push(generation); generationsByModel.set(Number(generation.model_id), values);
+    values.push(generation);
+    generationsByModel.set(Number(generation.model_id), values);
   }
   const versionsByGeneration = new Map<number, any[]>();
   for (const version of versionsResult.data ?? []) {
     const values = versionsByGeneration.get(Number(version.generation_id)) ?? [];
-    values.push(version); versionsByGeneration.set(Number(version.generation_id), values);
+    values.push(version);
+    versionsByGeneration.set(Number(version.generation_id), values);
   }
   const specCounts = new Map<number, number>();
-  for (const row of specsResult.data ?? []) specCounts.set(Number(row.version_id), (specCounts.get(Number(row.version_id)) ?? 0) + 1);
+  for (const row of specsResult.data ?? []) {
+    specCounts.set(Number(row.version_id), (specCounts.get(Number(row.version_id)) ?? 0) + 1);
+  }
   const linkedEngines = new Set((linksResult.data ?? []).map((row: any) => Number(row.version_id)));
+  const modelFacts = new Map<number, any[]>();
+  const generationFacts = new Map<number, any[]>();
+  for (const fact of factsResult.data ?? []) {
+    if (fact.generation_id === null) {
+      const values = modelFacts.get(Number(fact.model_id)) ?? [];
+      values.push(fact);
+      modelFacts.set(Number(fact.model_id), values);
+    } else {
+      const values = generationFacts.get(Number(fact.generation_id)) ?? [];
+      values.push(fact);
+      generationFacts.set(Number(fact.generation_id), values);
+    }
+  }
   const freshCache = new Set((cacheResult.data ?? [])
     .filter((row: any) => row.expires_at && new Date(row.expires_at).getTime() > Date.now())
     .map((row: any) => String(row.cache_key)));
@@ -539,43 +556,87 @@ async function pickNextCatalogBackfillCandidate() {
   for (const model of modelsResult.data ?? []) {
     const brand = brandById.get(Number(model.brand_id));
     if (!brand?.name) continue;
-    const generations = generationsByModel.get(Number(model.id)) ?? [];
-    if (!generations.length) {
-      const candidate = { make: brand.name, model: model.name, vehicle_type: model.vehicle_type ?? "car",
-        generation: "", years: "", year_estimate: "", body: "", confidence: 1, visual_cues: [] };
+
+    const baseFacts = modelFacts.get(Number(model.id)) ?? [];
+    const baseFields = new Set(baseFacts.map((item: any) => String(item.field).toLowerCase()));
+    const baseComplete = Boolean(model.description) && baseFacts.length >= 4 &&
+      (baseFields.has("motor") || baseFields.has("transmisión") || baseFields.has("transmision"));
+    if (!baseComplete) {
+      const candidate = {
+        make: brand.name, model: model.name, vehicle_type: model.vehicle_type ?? "car",
+        generation: "", years: "", year_estimate: "", body: "", confidence: 1, visual_cues: [],
+      };
       if (!freshCache.has(researchCacheKey(candidate))) return candidate;
-      continue;
     }
-    for (const generation of generations) {
+
+    for (const generation of generationsByModel.get(Number(model.id)) ?? []) {
       const versions = versionsByGeneration.get(Number(generation.id)) ?? [];
-      const incomplete = !versions.length || versions.some((version: any) =>
-        (specCounts.get(Number(version.id)) ?? 0) < 8 || !linkedEngines.has(Number(version.id))
+      const facts = generationFacts.get(Number(generation.id)) ?? [];
+      const versionsComplete = versions.length > 0 && versions.every((version: any) =>
+        (specCounts.get(Number(version.id)) ?? 0) >= 8 && linkedEngines.has(Number(version.id))
       );
-      if (!incomplete) continue;
+      if (facts.length >= 4 || versionsComplete) continue;
+
       const years = generation.start_year
-        ? String(generation.start_year) + (generation.end_year ? "–" + generation.end_year : "–presente") : "";
-      const candidate = { make: brand.name, model: model.name, vehicle_type: model.vehicle_type ?? "car",
-        generation: generation.code || generation.name || "", years, year_estimate: "", body: "", confidence: 1, visual_cues: [] };
+        ? String(generation.start_year) + (generation.end_year ? "–" + generation.end_year : "–presente")
+        : "";
+      const candidate = {
+        make: brand.name, model: model.name, vehicle_type: model.vehicle_type ?? "car",
+        generation: generation.code || generation.name || "", years,
+        year_estimate: "", body: "", confidence: 1, visual_cues: [],
+      };
       if (!freshCache.has(researchCacheKey(candidate))) return candidate;
     }
   }
   return null;
 }
 
-async function processCatalogBackfill(uid: string) {
-  if (!(await throttle(uid, "catalog_backfill", 20))) return { error: "limite_de_consultas_publicas", statusCode: 429 };
-  const candidate = await pickNextCatalogBackfillCandidate();
-  if (!candidate) return { ok: true, completed: true, status: "catalog_complete", note: "No quedan candidatos pendientes según los criterios actuales de cobertura." };
-  const catalog = await lookupCatalog([candidate]);
-  const research = await runFreePublicResearch(candidate, catalog);
-  const refreshedCatalog = (research.saved_rows ?? 0) > 0 ? await lookupCatalog([candidate]) : catalog;
+async function processCatalogBackfill(uid: string, requestedBatch: unknown = 2) {
+  if (!(await throttle(uid, "catalog_backfill", 6))) {
+    return { error: "limite_de_actualizaciones", statusCode: 429 };
+  }
+  const parsedBatch = Number(requestedBatch);
+  const batchSize = Number.isFinite(parsedBatch) ? Math.max(1, Math.min(2, Math.floor(parsedBatch))) : 2;
+  const results: any[] = [];
+  let savedRowsTotal = 0;
+  let completed = false;
+
+  for (let index = 0; index < batchSize; index++) {
+    const candidate = await pickNextCatalogBackfillCandidate();
+    if (!candidate) {
+      completed = true;
+      break;
+    }
+    const catalog = await lookupCatalog([candidate]);
+    const research = await runFreePublicResearch(candidate, catalog);
+    const refreshedCatalog = (research.saved_rows ?? 0) > 0 ? await lookupCatalog([candidate]) : catalog;
+    const savedRows = Number(research.saved_rows ?? 0) || 0;
+    savedRowsTotal += savedRows;
+    results.push({
+      candidate: { make: candidate.make, model: candidate.model, generation: candidate.generation },
+      research, saved_rows: savedRows,
+      catalog_status: refreshedCatalog?.status ?? null,
+    });
+
+    if (research.status === "public_research_failed" || research.status === "brand_not_indexed") break;
+    if (index < batchSize - 1) await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+
+  const last = results[results.length - 1] ?? null;
   return {
-    ok: true, completed: false,
-    candidate: { make: candidate.make, model: candidate.model, generation: candidate.generation },
-    research, catalog: refreshedCatalog,
-    progress_note: research.saved_rows > 0 ? "Datos públicos guardados. Podés continuar con el siguiente modelo." : "Este candidato no pudo completarse con los datos públicos disponibles.",
+    ok: true,
+    completed,
+    processed: results.length,
+    saved_rows_total: savedRowsTotal,
+    results,
+    candidate: last?.candidate ?? null,
+    research: last?.research ?? null,
+    note: completed
+      ? "No quedan fichas pendientes según los criterios actuales."
+      : "Tanda terminada. Se procesaron hasta dos fichas; podés volver a actualizar para continuar.",
   };
 }
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "metodo_no_permitido" }, 405);
@@ -594,7 +655,7 @@ Deno.serve(async (req) => {
 
   if (body?.action === "catalog_backfill") {
     try {
-      const outcome = await processCatalogBackfill(uid);
+      const outcome = await processCatalogBackfill(uid, body?.batch);
       const statusCode = Number(outcome?.statusCode ?? 200);
       if (outcome?.error) return json({ error: outcome.error }, statusCode);
       return json(outcome);
