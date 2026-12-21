@@ -6,6 +6,19 @@ function keyOf(value: string) {
     .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+export function wikipediaPageConfirmsGeneration(
+  titleValue: string,
+  generationValue: string,
+  startYear?: number | null,
+  endYear?: number | null,
+): boolean {
+  const title = keyOf(titleValue).replace(/_/g, "");
+  const generation = keyOf(generationValue).replace(/_/g, "");
+  if (!title || !generation) return false;
+  if (generation.length >= 2 && title.includes(generation)) return true;
+  return Boolean(startYear && endYear && title.includes(String(startYear)) && title.includes(String(endYear)));
+}
+
 export function scoreWikiCandidate(
   titleValue: string,
   snippetValue: string,
