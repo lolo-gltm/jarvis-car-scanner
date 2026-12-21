@@ -1,5 +1,5 @@
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { cleanWikiMarkup, mapWikiFacts, parseWikiInfobox } from "./wiki_research.ts";
+import { cleanWikiMarkup, mapWikiFacts, parseWikiInfobox, scoreWikiCandidate } from "./wiki_research.ts";
 
 Deno.test("parsea campos de infobox y limpia enlaces/referencias", () => {
   const wikitext = [
@@ -22,4 +22,17 @@ Deno.test("parsea campos de infobox y limpia enlaces/referencias", () => {
 Deno.test("no acepta texto plano como infobox y quita marcado wiki", () => {
   assertEquals(parseWikiInfobox("No hay infobox aquí."), []);
   assertEquals(cleanWikiMarkup("[[Motor bóxer|motor bóxer]] '''6 cilindros'''"), "motor bóxer 6 cilindros");
+});
+
+Deno.test("prioriza la generación exacta sobre la ficha general del modelo", () => {
+  const candidate = { make: "BMW", model: "1 Series", generation: "E87", years: "2004–2013" };
+  const general = scoreWikiCandidate("BMW 1 Series", "The BMW 1 Series has four generations.", candidate);
+  const exact = scoreWikiCandidate("BMW 1 Series (E87)", "First generation BMW five-door hatchback.", candidate);
+  assertEquals(general, 0);
+  if (exact <= 100) throw new Error("La coincidencia exacta de E87 debería puntuar más que una ficha general.");
+});
+
+Deno.test("mantiene coincidencias generales cuando no se solicita una generación", () => {
+  const score = scoreWikiCandidate("BMW 1 Series", "BMW compact passenger car.", { make: "BMW", model: "1 Series" });
+  if (score <= 0) throw new Error("La ficha general debería ser válida para un candidato sin generación.");
 });
