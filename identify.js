@@ -57,7 +57,7 @@
     const m = matches[0];
     let h = '<section class="sheet"><div class="result-heading"><span>FICHA TÉCNICA</span><span>ENCICLOPEDIA JARVIS</span></div>';
     if (!m) {
-      h += '<p class="sheet-empty">' + badge('na') + ' Este vehículo todavía no está en la enciclopedia JARVIS. Tocá <b>VER FICHA COMPLETA</b> para buscar fotos, motor y datos técnicos en Wikipedia.</p>';
+      h += '<p class="sheet-empty">' + badge('na') + ' Este vehículo todavía no tiene una ficha guardada en la enciclopedia. Durante el escaneo JARVIS consulta Groq para buscar datos en fuentes oficiales; los campos no verificados se mantienen pendientes.</p>';
       const research = catalog?.research;
       if (research?.note) h += '<p class="result-note">' + esc(research.note) + '</p>';
       return h + '</section>';
@@ -84,6 +84,15 @@
       if (gens.length) h += '<p class="result-note"><b>Generaciones registradas:</b> ' + gens.map(x => esc([x.code, yearsOf(x)].filter(Boolean).join(' '))).join(' · ') + '</p>';
     }
     h += '<table class="sheet-table">' + rows.join('') + '</table>';
+    const facts = Array.isArray(m.facts) ? m.facts : [];
+    if (facts.length) {
+      h += '<details class="sheet-version"><summary>HISTORIA Y DATOS GENERALES · ' + facts.length + ' campos guardados</summary><ul>' +
+        facts.slice(0, 24).map(f => '<li>' + esc(f.field) + ': ' + fmt(f.value, f.unit) +
+          ' ' + badge(f.source_url ? 'ok' : 'na') +
+          (f.market && f.market !== 'Global' ? ' <small>' + esc(f.market) + '</small>' : '') +
+          (f.source_url ? ' <small>' + link(f.source_url, f.source_name || 'fuente') + '</small>' : '') +
+          '</li>').join('') + '</ul></details>';
+    }
     const versions = Array.isArray(m.versions) ? m.versions : [];
     if (versions.length) {
       h += '<div class="sheet-sub">VERSIONES Y MOTORES REGISTRADOS</div><p class="result-note">Datos por versión: no son específicos de este auto hasta confirmar la versión exacta (VIN o insignia).</p>';
@@ -100,7 +109,7 @@
           (specs ? '<ul>' + specs + '</ul>' : '') + (v.source_url ? '<small>' + link(v.source_url, v.source_name || 'fuente de la versión') + '</small>' : '') + '</details>';
       });
     } else {
-      h += '<p class="result-note">' + badge('na') + ' Motor, potencia, torque, transmisión, tracción y prestaciones: todavía sin datos con fuente en la enciclopedia para esta generación. Tocá <b>VER FICHA COMPLETA</b> para buscarlos en Wikipedia.</p>';
+      h += '<p class="result-note">' + badge('na') + ' Motor, potencia, torque, transmisión, tracción y prestaciones: todavía no hay datos verificados suficientes para esta generación. Groq los buscará en fuentes oficiales cuando la búsqueda esté disponible; no se muestran cifras inventadas.</p>';
     }
     const legacy = m.bavaria360;
     if (legacy?.records?.length) {
