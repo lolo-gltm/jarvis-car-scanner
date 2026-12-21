@@ -428,20 +428,22 @@ async function resolveCandidateOfficialDomains(candidates: any[]) {
   return resolutions;
 }
 
+function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
+  if (!candidate?.make || !candidate?.model) return false;
+  const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
+  if (!match || !match.model) return true;
+  const generation = findGeneration(match.generations ?? [], candidate.generation) ?? (match.generations ?? [])[0];
+  if (!generation) return true;
+  const versions = (match.versions ?? []).filter((item: any) => item.data_status === 'verified' || item.data_status === 'partial');
+  if (!versions.length) return true;
+  return versions.some((version: any) =>
+    !(version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) ||
+    !(version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
+  );
+}
+
 function catalogNeedsResearch(candidates: any[], catalog: any) {
-  return candidates.slice(0, 2).some((candidate: any) => {
-    if (!candidate?.make || !candidate?.model) return false;
-    const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
-    if (!match || !match.model) return true;
-    const generation = findGeneration(match.generations ?? [], candidate.generation) ?? (match.generations ?? [])[0];
-    if (!generation) return true;
-    const versions = (match.versions ?? []).filter((item: any) => item.data_status === 'verified' || item.data_status === 'partial');
-    if (!versions.length) return true;
-    return versions.some((version: any) =>
-      !(version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) ||
-      !(version.specs ?? []).some((spec: any) => Boolean(spec.source_url))
-    );
-  });
+  return candidates.slice(0, 2).some((candidate: any) => candidateNeedsCatalogResearch(candidate, catalog));
 }
 async function saveOfficialVehicleResearch(
   researched: any,
@@ -1088,7 +1090,7 @@ Deno.serve(async (req) => {
       if (st?.catalog_web_search_enabled === true && st?.groq_key_enc) {
         brandDomainResolution = await resolveCandidateOfficialDomains(candidates);
         catalog = await lookupCatalog(candidates);
-        const researchCandidate = candidates.find((candidate: any) => candidate?.make && candidate?.model);
+        const researchCandidate = candidates.find((candidate: any) => candidateNeedsCatalogResearch(candidate, catalog));
         if (researchCandidate && await throttle(uid, "catalog_research", 12)) {
           const researchKey = await decrypt(st.groq_key_enc);
           officialResearch = await runGroqOfficialResearch(researchKey, [researchCandidate], catalog);
