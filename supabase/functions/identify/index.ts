@@ -2,7 +2,7 @@
 // Recibe 1 a 4 fotos del mismo vehículo, descifra la clave del usuario en el servidor y consulta el modelo con visión.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeJpegDataUrl, fitScanJson, sha256Hex } from "./scan_helpers.ts";
-import { mapWikiFacts, parseWikiInfobox, scoreWikiCandidate } from "./wiki_research.ts";
+import { mapWikiFacts, parseWikiInfobox, scoreWikiCandidate, wikipediaPageConfirmsGeneration } from "./wiki_research.ts";
 import { normalizeCatalogName, safeCatalogYear, safeText } from "./catalog_research.ts";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
@@ -462,35 +462,66 @@ async function runFreePublicResearch(candidate: any, catalog: any) {
       if (error) throw error;
       savedRows++;
     }
-    const generation = findGeneration(match.generations ?? [], candidate.generation);
-    const generationCode = normalizeCatalogName(generation?.code || "");
-    const titleKey = normalizeCatalogName(title);
-    const generationSpecific = Boolean(generation?.id) &&
-      ((generationCode.length >= 3 && titleKey.includes(generationCode)) ||
-       Boolean(generation?.start_year && generation?.end_year &&
-        titleKey.includes(String(generation.start_year)) && titleKey.includes(String(generation.end_year))));
-    const generationId = generationSpecific ? Number(generation.id) : null;
-    for (const fact of facts) {
-      const field = safeText(fact.field, 80), value = safeText(fact.value, 500);
-      if (!field || !value) continue;
-      let query = admin.from("model_facts").select("id,source_name")
-        .eq("model_id", modelId).eq("field", field).eq("market", "Global");
-      query = generationId === null ? query.is("generation_id", null) : query.eq("generation_id", generationId);
-      const { data: existing, error: lookupError } = await query.maybeSingle();
-      if (lookupError) throw lookupError;
-      if (existing?.id && !String(existing.source_name || "").toLowerCase().includes("wikipedia")) continue;
-      const payload = { value, unit: fact.unit, source_name: publisher, source_url: url, confidence: 0.92,
-        value_status: "verified", source_accessed_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-      if (existing?.id) {
-        const { error } = await admin.from("model_facts").update(payload).eq("id", existing.id);
-        if (error) throw error;
-      } else {
-        const { error } = await admin.from("model_facts").insert({
-          model_id: modelId, generation_id: generationId, field, market: "Global", ...payload,
-        });
-        if (error) throw error;
-      }
+    let generation = findGeneration(match.generations ?? [], candidate.generation);
+    const candidateGenerationCode = safeText(candidate.generation, 40);
+    let generationConfirmed = false;
+
+    if (generation) {
+      generationConfirmed = wikipediaPageConfirmsGeneration(
+        title, generation.code || generation.name,
+        generation.start_year, generation.end_year,
+      );
+    } else if (candidateGenerationCode &&
+      normalizeCatalogName(candidateGenerationCode).length >= 2 &&
+      wikipediaPageConfirmsGeneration(title, candidateGenerationCode)) {
+      // Create a missing generation only when its code is explicitly present in the article title.
+      const extractYears = description.match(/(?:19|20)\\d{2}/g)?.map(Number) ?? [];
+      const startYear = extractYears.length ? safeCatalogYear(extractYears[0]) : null;
+      const endCandidate = extractYears.length > 1 ? extractYears[1] : null;
+      const endYear = endCandidate && startYear && endCandidate >= startYear
+        ? safeCatalogYear(endCandidate) : null;
+      const { data: insertedGeneration, error: generationInsertError } = await admin.from("generations").insert({
+        model_id: modelId,
+        code: candidateGenerationCode,
+        name: candidateGenerationCode,
+        start_year: startYear,
+        end_year: endYear,
+        data_status: "partial",
+        source_name: publisher,
+        source_url: url,
+        notes: "Generación agregada porque el código aparece explícitamente en el título de la fuente pública. Los datos técnicos se asocian a esta generación, no al modelo completo.",
+      }).select("id,code,name,start_year,end_year").single();
+      if (generationInsertError) throw generationInsertError;
+      generation = insertedGeneration;
+      generationConfirmed = true;
       savedRows++;
+    }
+
+    const generationId = generationConfirmed && generation?.id ? Number(generation.id) : null;
+    const canSaveTechnicalFacts = !candidate.generation || generationConfirmed;
+    if (canSaveTechnicalFacts) {
+      for (const fact of facts) {
+        const field = safeText(fact.field, 80), value = safeText(fact.value, 500);
+        if (!field || !value) continue;
+        let query = admin.from("model_facts").select("id,source_name")
+          .eq("model_id", modelId).eq("field", field).eq("market", "Global");
+        query = generationId === null ? query.is("generation_id", null) : query.eq("generation_id", generationId);
+        const { data: existing, error: lookupError } = await query.maybeSingle();
+        if (lookupError) throw lookupError;
+        if (existing?.id && !String(existing.source_name || "").toLowerCase().includes("wikipedia")) continue;
+        const payload = { value, unit: fact.unit, source_name: publisher, source_url: url, confidence: 0.92,
+          value_status: "verified", source_accessed_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+        if (existing?.id) {
+          const { error } = await admin.from("model_facts").update(payload).eq("id", existing.id);
+          if (error) throw error;
+        } else {
+          const { error } = await admin.from("model_facts").insert({
+            model_id: modelId, generation_id: generationId, field, market: "Global", ...payload,
+          });
+          if (error) throw error;
+        }
+        savedRows++;
+      }
     }
     const { error: sourceError } = await admin.from("catalog_sources").upsert({
       name: match.brand.name + " · " + title + " · Wikipedia", publisher, url, market: "Global",
@@ -501,9 +532,9 @@ async function runFreePublicResearch(candidate: any, catalog: any) {
     const result = {
       status: savedRows > 0 ? "saved" : "public_article_no_new_fields", searched: true,
       search_provider: "Wikipedia MediaWiki API (gratuita)", language, article_title: title,
-      sources: [{ title: publisher + ": " + title, url }], saved_rows: savedRows, facts_found: facts.length,
+      sources: [{ title: publisher + ": " + title, url }], saved_rows: savedRows, facts_found: canSaveTechnicalFacts ? facts.length : 0,
       note: savedRows > 0
-        ? "Se guardaron historia y datos técnicos publicados en Wikipedia. Los campos sin información permanecen vacíos."
+        ? (canSaveTechnicalFacts ? "Se guardaron historia y datos técnicos publicados en Wikipedia. Los campos sin información permanecen vacíos." : "Se guardó la información general del modelo. No se asociaron datos técnicos porque el artículo no confirmó la generación visual.")
         : "La página ya estaba guardada o no contenía campos nuevos para agregar.",
     };
     const { error: cacheWriteError } = await admin.from("vehicle_research_cache").upsert({
