@@ -409,7 +409,7 @@ button:disabled{box-shadow:none}
 
   <div id="secAuth" class="hidden">
     <h3>CUENTA</h3>
-    <p>Iniciá sesión para guardar tu clave de IA (Groq u OpenRouter) de forma segura en el servidor.</p>
+    <p>Iniciá sesión para guardar tu clave de Groq de forma segura en el servidor.</p>
     <input id="aEmail" type="email" placeholder="correo" autocomplete="email">
     <input id="aPass" type="password" placeholder="contraseña (mín. 8 caracteres)" autocomplete="current-password">
     <div class="row"><button id="bIn">INGRESAR</button><button id="bUp">CREAR CUENTA</button></div>
@@ -422,9 +422,8 @@ button:disabled{box-shadow:none}
     <div class="row"><button id="bOut" style="flex:none;width:150px">CERRAR SESIÓN</button></div>
 
     <h3>PROVEEDOR DE IA</h3>
-    <select id="pSel">
-      <option value="groq">Groq · gratis, no entrena con tus fotos</option>
-      <option value="openrouter">OpenRouter · solo modelos gratuitos ($0)</option>
+    <select id="pSel" disabled>
+      <option value="groq">Groq · visión e investigación</option>
     </select>
     <p id="pState" class="note"></p>
 
@@ -441,6 +440,18 @@ button:disabled{box-shadow:none}
     <input id="mSearch" class="hidden" type="search" placeholder="buscar modelo…" autocomplete="off">
     <select id="mList" size="8" class="hidden"></select>
     <p id="mMsg"></p>
+
+    <h3>INVESTIGACIÓN WEB DE LA ENCICLOPEDIA</h3>
+    <label class="settings-check">
+      <input id="catalogSearchEnabled" type="checkbox">
+      Permitir búsqueda oficial con Groq cuando falten datos
+    </label>
+    <p class="note">La búsqueda solo se activa si el modelo o sus datos faltan en BAVARIA 360. Puede consumir tokens/crédito de Groq según el plan de tu cuenta. Solo se envían marca, modelo y generación; nunca las fotos.</p>
+
+    <h3>COMPLETAR BAVARIA 360</h3>
+    <p class="note">Procesa un modelo o generación pendiente por vez. Límite: 4 búsquedas por hora. Requiere activar la búsqueda web y guardar una clave Groq.</p>
+    <div class="row"><button id="bCatalogFill" type="button" disabled>COMPLETAR SIGUIENTE FICHA</button></div>
+    <p id="catalogFillMsg" class="note"></p>
   </div>
 </div>
 
