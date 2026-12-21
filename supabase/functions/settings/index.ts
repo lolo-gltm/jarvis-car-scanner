@@ -1,5 +1,5 @@
 // JARVIS Car Scanner · Edge Function "settings" v2
-// Claves de OpenRouter y Groq cifradas, proveedor, modelo, control de costos, borrado de datos y cuenta.
+// Clave Groq cifrada, modelo de visión, consentimiento de búsqueda, borrado de datos y cuenta.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DEFAULT_ALLOWED_ORIGIN = "https://lolo-gltm.github.io";
@@ -56,19 +56,6 @@ const GROQ_VISION_MODELS = [
   { id: "qwen/qwen3.8-27b", name: "Groq · Qwen 3.8 27B (visión)", max_images: 3 },
 ];
 const isGroqVisionModel = (id: string) => GROQ_VISION_MODELS.some((m) => m.id === id);
-
-async function isFreeOpenRouterVisionModel(id: string): Promise<boolean | null> {
-  const response = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(12000) });
-  if (!response.ok) return null;
-  const payload = await response.json();
-  const model = (payload.data ?? []).find((item: any) => item?.id === id);
-  if (!model) return false;
-  const input = model.architecture?.input_modalities ?? [];
-  const output = model.architecture?.output_modalities ?? ["text"];
-  return input.includes("image") && output.includes("text") &&
-    model.pricing?.prompt !== undefined && Number(model.pricing.prompt) === 0 &&
-    model.pricing?.completion !== undefined && Number(model.pricing.completion) === 0;
-}
 
 async function throttle(uid: string, action: string, max: number) {
   const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
@@ -185,14 +172,14 @@ Deno.serve(async (req) => {
       case "get": {
         const { data } = await admin
           .from("user_settings")
-          .select("openrouter_key_enc, key_last4, model, ai_provider, groq_key_enc, groq_key_last4, catalog_web_search_enabled")
+          .select("model, groq_key_enc, groq_key_last4, catalog_web_search_enabled")
           .eq("user_id", uid)
           .maybeSingle();
         return json({
-          hasKey: !!data?.openrouter_key_enc,
-          last4: data?.key_last4 ?? null,
+          hasKey: false,
+          last4: null,
           model: data?.model ?? null,
-          provider: data?.ai_provider === "groq" ? "groq" : "openrouter",
+          provider: "groq",
           groq: { hasKey: !!data?.groq_key_enc, last4: data?.groq_key_last4 ?? null },
           catalogWebSearchEnabled: data?.catalog_web_search_enabled === true,
         });
@@ -222,139 +209,65 @@ Deno.serve(async (req) => {
 
       case "save_key": {
         const key = String(body.key ?? "").trim();
-        if (/^gsk_/.test(key)) {
-          if (!/^gsk_[A-Za-z0-9]{20,200}$/.test(key)) return json({ error: "formato_de_clave_invalido" }, 400);
-          if (!(await throttle(uid, "save_key", 10))) return json({ error: "demasiados_intentos" }, 429);
-          let gr: Response;
-          try {
-            gr = await fetch("https://api.groq.com/openai/v1/models", {
-              headers: { Authorization: `Bearer ${key}` },
-              signal: AbortSignal.timeout(15000),
-            });
-          } catch {
-            return json({ error: "groq_no_disponible" }, 502);
-          }
-          if (!gr.ok) return json({ error: "clave_rechazada_por_groq" }, 400);
-          const { error } = await admin.from("user_settings").upsert({
-            user_id: uid,
-            groq_key_enc: await encrypt(key),
-            groq_key_last4: key.slice(-4),
-            updated_at: new Date().toISOString(),
-          });
-          if (error) throw new Error("db_error");
-          return json({ ok: true, provider: "groq", last4: key.slice(-4) });
-        }
-        if (!/^sk-or-[A-Za-z0-9_\-]{20,200}$/.test(key)) return json({ error: "formato_de_clave_invalido" }, 400);
+        if (!/^gsk_[A-Za-z0-9]{20,200}$/.test(key)) return json({ error: "formato_de_clave_invalido" }, 400);
         if (!(await throttle(uid, "save_key", 10))) return json({ error: "demasiados_intentos" }, 429);
-        const r = await fetch("https://openrouter.ai/api/v1/auth/key", {
-          headers: { Authorization: `Bearer ${key}` },
-        });
-        if (!r.ok) return json({ error: "clave_rechazada_por_openrouter" }, 400);
+        let gr: Response;
+        try {
+          gr = await fetch("https://api.groq.com/openai/v1/models", {
+            headers: { Authorization: `Bearer ${key}` },
+            signal: AbortSignal.timeout(15000),
+          });
+        } catch {
+          return json({ error: "groq_no_disponible" }, 502);
+        }
+        if (!gr.ok) return json({ error: "clave_rechazada_por_groq" }, 400);
         const { error } = await admin.from("user_settings").upsert({
           user_id: uid,
-          openrouter_key_enc: await encrypt(key),
-          key_last4: key.slice(-4),
+          groq_key_enc: await encrypt(key),
+          groq_key_last4: key.slice(-4),
           updated_at: new Date().toISOString(),
         });
         if (error) throw new Error("db_error");
-        return json({ ok: true, last4: key.slice(-4) });
+        return json({ ok: true, provider: "groq", last4: key.slice(-4) });
       }
 
       case "delete_key": {
-        if (body.provider === "groq") {
-          const { error: groqError } = await admin.from("user_settings").upsert({
-            user_id: uid,
-            groq_key_enc: null,
-            groq_key_last4: null,
-            updated_at: new Date().toISOString(),
-          });
-          if (groqError) throw new Error("db_error");
-          return json({ ok: true, provider: "groq" });
-        }
+        if (body.provider !== "groq") return json({ error: "proveedor_no_disponible" }, 400);
         const { error } = await admin.from("user_settings").upsert({
           user_id: uid,
-          openrouter_key_enc: null,
-          key_last4: null,
+          groq_key_enc: null,
+          groq_key_last4: null,
           updated_at: new Date().toISOString(),
         });
         if (error) throw new Error("db_error");
-        return json({ ok: true });
+        return json({ ok: true, provider: "groq" });
       }
 
       case "key_info": {
-        // Control de costos: uso y límite de la clave según OpenRouter (nunca devuelve la clave).
-        if (!(await throttle(uid, "key_info", 60))) return json({ error: "demasiados_intentos" }, 429);
-        const { data: st } = await admin.from("user_settings").select("openrouter_key_enc").eq("user_id", uid).maybeSingle();
-        if (!st?.openrouter_key_enc) return json({ error: "sin_clave" }, 400);
-        const r = await fetch("https://openrouter.ai/api/v1/auth/key", {
-          headers: { Authorization: `Bearer ${await decrypt(st.openrouter_key_enc)}` },
-        });
-        if (!r.ok) return json({ error: "clave_invalida_en_openrouter" }, 400);
-        const d = (await r.json())?.data ?? {};
-        const n = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
-        return json({
-          usage: n(d.usage),
-          limit: n(d.limit),
-          limit_remaining: n(d.limit_remaining),
-          is_free_tier: d.is_free_tier === true,
-        });
+        return json({ error: "proveedor_no_disponible" }, 400);
       }
 
       case "set_model": {
         const model = String(body.model ?? "").trim();
-        if (model.length > 120 || !/^[A-Za-z0-9_.\-]+\/[A-Za-z0-9_.\-:]+$/.test(model)) {
-          return json({ error: "modelo_invalido" }, 400);
-        }
-        const provider = body.provider === "groq" ? "groq" : "openrouter";
-        if (provider === "groq" && !isGroqVisionModel(model)) return json({ error: "modelo_invalido" }, 400);
-        if (provider === "openrouter") {
-          let free: boolean | null;
-          try { free = await isFreeOpenRouterVisionModel(model); }
-          catch { free = null; }
-          if (free === null) return json({ error: "no_se_pudo_verificar_precio_gratis" }, 503);
-          if (!free) return json({ error: "modelo_no_gratuito" }, 400);
-        }
+        if (model.length > 120 || !isGroqVisionModel(model)) return json({ error: "modelo_invalido" }, 400);
         const { error } = await admin.from("user_settings").upsert({
           user_id: uid,
           model,
-          ai_provider: provider,
+          ai_provider: "groq",
           updated_at: new Date().toISOString(),
         });
         if (error) throw new Error("db_error");
-        return json({ ok: true, model, provider });
+        return json({ ok: true, model, provider: "groq" });
       }
 
       case "list_models": {
         if (!(await throttle(uid, "list_models", 30))) return json({ error: "demasiados_intentos" }, 429);
-        if (body.provider === "groq") {
-          return json({
-            provider: "groq",
-            models: GROQ_VISION_MODELS.map((m) => ({ id: m.id, name: m.name, in_per_m: null, out_per_m: null, max_images: m.max_images })),
-          });
-        }
-        const r = await fetch("https://openrouter.ai/api/v1/models");
-        if (!r.ok) return json({ error: "openrouter_no_disponible" }, 502);
-        const j = await r.json();
-        const per = (v: unknown) => {
-          const n = parseFloat(String(v)) * 1e6;
-          return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : null;
-        };
-        const models = (j.data ?? [])
-          .filter((m: any) =>
-            m?.architecture?.input_modalities?.includes("image") &&
-            (m?.architecture?.output_modalities ?? ["text"]).includes("text") &&
-            m?.pricing?.prompt !== undefined && Number(m.pricing.prompt) === 0 &&
-            m?.pricing?.completion !== undefined && Number(m.pricing.completion) === 0
-          )
-          .map((m: any) => ({
-            id: m.id,
-            name: m.name,
-            in_per_m: per(m.pricing?.prompt),
-            out_per_m: per(m.pricing?.completion),
-            context: m.context_length ?? null,
-          }))
-          .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
-        return json({ models });
+        return json({
+          provider: "groq",
+          models: GROQ_VISION_MODELS.map((model) => ({
+            id: model.id, name: model.name, in_per_m: null, out_per_m: null, max_images: model.max_images,
+          })),
+        });
       }
 
       case "delete_history": {
