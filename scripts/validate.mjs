@@ -62,11 +62,16 @@ try {
 
 try {
   const identifyBackend = await readFile("supabase/functions/identify/index.ts", "utf8");
-  if (/await\s+runOfficialResearch\s*\(/.test(identifyBackend)) errors.push("identify backend: búsqueda externa facturable activa en modo gratuito");
-  if (!identifyBackend.includes("max_price: { prompt: 0, completion: 0 }")) errors.push("identify backend: falta el límite de precio cero de OpenRouter");
+  if (/await\s+runOfficialResearch\s*\(/.test(identifyBackend)) errors.push("identify backend: quedó activa la investigación antigua de OpenRouter");
+  if (!identifyBackend.includes("https://api.groq.com/openai/v1/chat/completions")) errors.push("identify backend: falta el endpoint de Groq para visión e investigación");
+  if (identifyBackend.includes("https://openrouter.ai/api/v1/chat/completions")) errors.push("identify backend: todavía contiene una llamada de chat a OpenRouter");
+  if (!identifyBackend.includes("type:'browser_search'") && !identifyBackend.includes('type: "browser_search"')) errors.push("identify backend: falta Browser Search de Groq");
+  if (!identifyBackend.includes("catalog_web_search_enabled")) errors.push("identify backend: falta el consentimiento explícito para búsquedas web");
+  if (!identifyBackend.includes('throttle(uid, "catalog_backfill", 4)')) errors.push("identify backend: falta el límite de cuatro fichas por hora");
 
   const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
-  if (!settingsBackend.includes("Number(m.pricing.prompt) === 0") || !settingsBackend.includes("Number(m.pricing.completion) === 0")) errors.push("settings backend: la lista no está limitada a modelos con entrada y salida gratuitas");
+  if (!settingsBackend.includes('case "set_catalog_search"')) errors.push("settings backend: falta la opción para activar/desactivar búsquedas de Groq");
+  if (!settingsBackend.includes("catalogWebSearchEnabled")) errors.push("settings backend: no devuelve el estado del consentimiento de búsqueda");
 
   const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
   for (const file of publicFiles) {
