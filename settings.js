@@ -45,9 +45,8 @@
     const k = keyInfo();
     say('keyState', k.hasKey ? 'Clave guardada: ····' + k.last4 : 'No hay clave de Groq guardada.', k.hasKey ? 'ok' : '');
     say('modelState', 'Modelo actual: ' + (currentModel || 'ninguno elegido para Groq'));
-    say('pState', 'Groq analiza las fotos con el modelo de visión seleccionado. La búsqueda web de la enciclopedia usa GPT-OSS 20B y puede consumir tokens/crédito según el plan de Groq.');
-    $('catalogSearchEnabled').checked = !!saved?.catalogWebSearchEnabled;
-    $('bCatalogFill').disabled = !saved?.catalogWebSearchEnabled || !k.hasKey;
+    say('pState', 'Groq se utiliza únicamente para reconocer el vehículo con las fotos. Las fichas faltantes se completan con las API públicas gratuitas de Wikipedia.');
+    $('bCatalogFill').disabled = false;
     $('mSearch').classList.add('hidden'); $('mList').classList.add('hidden'); say('mMsg', '');
   }
 
@@ -158,29 +157,7 @@
       } catch (er) { say('mMsg', er.message, 'err'); }
     };
 
-    $('catalogSearchEnabled').onchange = async () => {
-      const enabled = $('catalogSearchEnabled').checked;
-      $('catalogSearchEnabled').disabled = true;
-      try {
-        const result = await call('set_catalog_search', { enabled });
-        if (saved) saved.catalogWebSearchEnabled = result.enabled === true;
-        say('catalogFillMsg', result.enabled
-          ? 'Búsqueda oficial de Groq activada. Solo se ejecutará cuando falten datos en la enciclopedia.'
-          : 'Búsqueda web desactivada. Los modelos ya guardados seguirán consultándose desde Supabase.', 'ok');
-      } catch (error) {
-        $('catalogSearchEnabled').checked = !enabled;
-        say('catalogFillMsg', error.message, 'err');
-      } finally {
-        $('catalogSearchEnabled').disabled = false;
-        renderProvider();
-      }
-    };
-
     $('bCatalogFill').onclick = async () => {
-      if (!saved?.catalogWebSearchEnabled) {
-        say('catalogFillMsg', 'Activá primero la búsqueda web de Groq.', 'err');
-        return;
-      }
       $('bCatalogFill').disabled = true;
       say('catalogFillMsg', 'Buscando la siguiente ficha incompleta en fuentes oficiales…');
       try {
@@ -205,11 +182,11 @@
         const messages = {
           busqueda_no_activada: 'Activá la búsqueda web de Groq antes de completar la enciclopedia.',
           sin_clave_groq: 'Guardá primero tu clave de Groq.',
-          demasiadas_investigaciones: 'Llegaste al límite de 4 investigaciones por hora.',
+          limite_de_consultas_publicas: 'Se alcanzó el límite de 20 consultas públicas por hora. Probá más tarde.',
         };
         say('catalogFillMsg', messages[error.message] || error.message, 'err');
       } finally {
-        $('bCatalogFill').disabled = !saved?.catalogWebSearchEnabled || !keyInfo().hasKey;
+        $('bCatalogFill').disabled = false;
       }
     };
   }
