@@ -50,8 +50,6 @@ button:disabled{opacity:.35}
 #cfg .row{margin-top:8px}
 #cfg .err{color:#ff7a7a}
 #cfg .ok{color:#9dffcf}
-#cfg .settings-check{display:flex;align-items:center;gap:10px;margin:10px 0;color:#d7ffe9;font-size:13px;line-height:1.4}
-#cfg .settings-check input[type="checkbox"]{width:20px;height:20px;flex:0 0 20px;margin:0;padding:0;accent-color:var(--g)}
 #cfg a{color:var(--g);text-decoration:underline;text-underline-offset:3px}
 
 #bHistory{pointer-events:auto;flex:none;width:auto;min-width:54px;padding:6px 7px;font-size:10px;line-height:1}
@@ -444,16 +442,10 @@ button:disabled{box-shadow:none}
     <select id="mList" size="8" class="hidden"></select>
     <p id="mMsg"></p>
 
-    <h3>INVESTIGACIÓN WEB DE LA ENCICLOPEDIA</h3>
-    <label class="settings-check">
-      <input id="catalogSearchEnabled" type="checkbox">
-      Permitir búsqueda oficial con Groq cuando falten datos
-    </label>
-    <p class="note">La búsqueda solo se activa si el modelo o sus datos faltan en BAVARIA 360. Puede consumir tokens o crédito de Groq según el plan de tu cuenta. Solo se envían marca, modelo y generación; nunca las fotos. <a href="https://groq.com/pricing/" target="_blank" rel="noopener noreferrer">Ver precios de Groq</a>.</p>
-
     <h3>COMPLETAR BAVARIA 360</h3>
-    <p class="note">Procesa un modelo o generación pendiente por vez. Límite: 4 búsquedas por hora. Requiere activar la búsqueda web y guardar una clave Groq.</p>
-    <div class="row"><button id="bCatalogFill" type="button" disabled>COMPLETAR SIGUIENTE FICHA</button></div>
+    <p class="note">Usa las API públicas gratuitas de Wikipedia para completar las fichas que falten. No utiliza Groq, OpenRouter, créditos ni envía fotografías. Los datos se guardan en la enciclopedia con el enlace de su fuente.</p>
+    <p class="note">Procesa un modelo o generación por vez, con una pausa de seguridad para respetar el servicio público.</p>
+    <div class="row"><button id="bCatalogFill" type="button">COMPLETAR SIGUIENTE FICHA</button></div>
     <p id="catalogFillMsg" class="note"></p>
   </div>
 </div>
