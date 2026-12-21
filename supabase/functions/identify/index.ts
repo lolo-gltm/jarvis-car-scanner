@@ -380,13 +380,23 @@ function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
   const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
   if (!match || !match.model) return true;
   const facts = match.facts ?? [];
-  const fields = new Set(facts.map((fact: any) => safeText(fact.field, 80).toLowerCase()));
+  const modelFacts = facts.filter((fact: any) => fact.scope === "model");
+  const generationFacts = facts.filter((fact: any) => fact.scope === "generation");
+  const modelFields = new Set(modelFacts.map((fact: any) => safeText(fact.field, 80).toLowerCase()));
+  const generationFields = new Set(generationFacts.map((fact: any) => safeText(fact.field, 80).toLowerCase()));
   const hasHistory = Boolean(match.model.description);
-  const hasTechnicalFacts = facts.length >= 4 &&
-    (fields.has("motor") || fields.has("transmisión") || fields.has("transmision"));
+  const hasModelTechnicalFacts = modelFacts.length >= 4 &&
+    (modelFields.has("motor") || modelFields.has("transmisión") || modelFields.has("transmision"));
+  const hasGenerationTechnicalFacts = generationFacts.length >= 4 &&
+    (generationFields.has("motor") || generationFields.has("transmisión") || generationFields.has("transmision"));
   const hasVersionTech = (match.versions ?? []).some((version: any) =>
-    (version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) && (version.specs ?? []).length >= 4);
-  return !(hasHistory && hasTechnicalFacts) && !hasVersionTech;
+    (version.engines ?? []).some((engine: any) => Boolean(engine.source_url)) &&
+    (version.specs ?? []).length >= 4
+  );
+
+  // If the visual identification includes a generation, require technical data for that generation.
+  if (candidate.generation) return !hasGenerationTechnicalFacts && !hasVersionTech;
+  return !(hasHistory && hasModelTechnicalFacts) && !hasVersionTech;
 }
 function catalogNeedsResearch(candidates: any[], catalog: any) {
   return candidates.slice(0, 2).some((candidate: any) => candidateNeedsCatalogResearch(candidate, catalog));
