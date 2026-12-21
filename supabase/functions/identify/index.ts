@@ -660,7 +660,11 @@ Deno.serve(async (req) => {
       if (outcome?.error) return json({ error: outcome.error }, statusCode);
       return json(outcome);
     } catch (error) {
-      console.error("catalog backfill action failed:", (error as Error).message);
+      const message = String((error as Error)?.message ?? "");
+      console.error("catalog backfill action failed:", message);
+      if (message.includes("permission denied for table")) {
+        return json({ error: "catalog_permissions_error" }, 503);
+      }
       return json({ error: "error_interno" }, 500);
     }
   }
