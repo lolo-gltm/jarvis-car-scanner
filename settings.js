@@ -158,33 +158,55 @@
     };
 
     $('bCatalogFill').onclick = async () => {
-      $('bCatalogFill').disabled = true;
-      say('catalogFillMsg', 'Consultando la enciclopedia pública gratuita…');
+      const button = $('bCatalogFill');
+      button.disabled = true;
+      button.textContent = 'ACTUALIZANDO…';
+      say('catalogFillMsg', 'Buscando y guardando hasta dos fichas con fuentes públicas gratuitas…');
       try {
-        const { data, error } = await sb.functions.invoke('identify', { body: { action: 'catalog_backfill' } });
+        const { data, error } = await sb.functions.invoke('identify', {
+          body: { action: 'catalog_backfill', batch: 2 }
+        });
         if (error) {
-          let detail = error.message;
-          try { const payload = await error.context.json(); detail = payload.error || detail; } catch (_) {}
+          let detail = error.message || 'No se pudo completar la actualización.';
+          try {
+            const payload = await error.context?.json?.();
+            detail = payload?.error || detail;
+          } catch (_) {}
           throw new Error(detail);
         }
         if (data?.error) throw new Error(data.error);
-        if (data?.completed) {
-          say('catalogFillMsg', 'BAVARIA 360 no tiene más candidatos pendientes según los criterios actuales.', 'ok');
+
+        const results = Array.isArray(data?.results) ? data.results : [];
+        const lines = results.map((item) => {
+          const c = item.candidate || {};
+          const research = item.research || {};
+          const name = [c.make, c.model, c.generation].filter(Boolean).join(' · ');
+          return name + ': ' + (research.status || 'procesado') +
+            ' — ' + (item.saved_rows || 0) + ' datos nuevos.';
+        });
+
+        if (data?.completed && !results.length) {
+          say('catalogFillMsg', '¡BAVARIA 360 está al día! No quedan fichas pendientes según los criterios de cobertura.', 'ok');
         } else {
-          const candidate = data?.candidate || {};
-          const research = data?.research || {};
-          const label = [candidate.make, candidate.model, candidate.generation].filter(Boolean).join(' · ');
-          say('catalogFillMsg', label + ' — ' + (research.status || 'procesado') +
-            '. Registros guardados: ' + (research.saved_rows || 0) + '. ' +
-            (research.note || data.progress_note || ''), Number(research.saved_rows) > 0 ? 'ok' : '');
+          const heading = 'Tanda terminada: ' + (data.processed || results.length) +
+            ' fichas revisadas; ' + (data.saved_rows_total || 0) + ' datos guardados.';
+          const ending = data.completed
+            ? ' La enciclopedia no tiene más candidatos pendientes.'
+            : ' Tocá ACTUALIZAR ENCICLOPEDIA otra vez para continuar con las próximas fichas.';
+          say('catalogFillMsg', [heading, ...lines, ending].join('\n'),
+            Number(data.saved_rows_total) > 0 ? 'ok' : '');
         }
       } catch (error) {
         const messages = {
-          limite_de_consultas_publicas: 'Se alcanzó el límite de 20 consultas públicas por hora. Probá más tarde.',
+          limite_de_actualizaciones: 'Alcanzaste el límite de 6 tandas por hora. Probá más tarde.',
+          limite_de_consultas_publicas: 'Se alcanzó el límite de consultas públicas. Probá más tarde.',
+          catalog_permissions_error: 'La base de datos todavía no permite leer todas las tablas del catálogo. Avisá con esta captura.',
+          error_interno: 'El servidor encontró un error. La próxima versión guardará el detalle sin mostrar información privada.',
         };
-        say('catalogFillMsg', messages[error.message] || error.message, 'err');
+        say('catalogFillMsg', messages[error.message] || String(error.message || 'Error al actualizar la enciclopedia.'), 'err');
       } finally {
-        $('bCatalogFill').disabled = false;
+        button.disabled = false;
+        button.textContent = 'ACTUALIZAR ENCICLOPEDIA';
       }
     };
   }
