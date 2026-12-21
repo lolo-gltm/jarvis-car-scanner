@@ -114,7 +114,7 @@
     }
 
     if (!match?.model?.id) {
-      h += '<p class="fs-note">El modelo aún no tiene una ficha verificada completa en BAVARIA 360. JARVIS intentó completar los datos con Groq durante el escaneo. Los campos que siguen sin fuente quedan pendientes; no se rellenan con suposiciones.</p>';
+      h += '<p class="fs-note">El modelo aún no tiene una ficha verificada completa en BAVARIA 360. JARVIS intenta completarla con fuentes públicas gratuitas de Wikipedia cuando faltan datos. Los campos que siguen sin fuente quedan pendientes; no se rellenan con suposiciones.</p>';
     }
     panel.querySelector('.fs-body').innerHTML = h;
   }
