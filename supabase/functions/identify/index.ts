@@ -347,7 +347,9 @@ async function wikiApi(language: string, params: Record<string, string>) {
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error("wikipedia_http_" + response.status);
-  return await response.json();
+  const payload = await response.json();
+  if (payload?.error) throw new Error("wikipedia_api_" + safeText(payload.error.code ?? "error", 80));
+  return payload;
 }
 
 function wikipediaCandidateScore(item: any, candidate: any) {
@@ -360,21 +362,26 @@ function wikipediaCandidateScore(item: any, candidate: any) {
 
 async function findFreeWikipediaArticle(candidate: any) {
   const query = [candidate.make, candidate.model, candidate.generation, candidate.years].filter(Boolean).join(" ");
+  let successfulSearch = false;
+  let lastError = "";
   for (const language of ["en", "es"]) {
     try {
       const result = await wikiApi(language, { action: "query", list: "search", srsearch: query, srlimit: "6", srnamespace: "0" });
+      successfulSearch = true;
       const ranked = (result?.query?.search ?? [])
         .map((item: any) => ({ item, score: wikipediaCandidateScore(item, candidate) }))
         .filter((item: any) => item.score >= 100)
         .sort((x: any, y: any) => y.score - x.score);
       if (ranked.length) return { language, page: ranked[0].item };
     } catch (error) {
-      console.error("Wikipedia API search error:", language, (error as Error).message);
+      lastError = (error as Error).message;
+      console.error("Wikipedia API search error:", language, lastError);
     }
   }
+  // If both public API calls fail, let the outer handler retry later instead of caching "no article".
+  if (!successfulSearch && lastError) throw new Error("wikipedia_search_unavailable");
   return null;
 }
-
 function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
   if (!candidate?.make || !candidate?.model) return false;
   const match = (catalog?.matches ?? []).find((item: any) => catalogItemMatchesCandidate(item, candidate));
