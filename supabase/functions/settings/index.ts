@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
       case "get": {
         const { data } = await admin
           .from("user_settings")
-          .select("model, groq_key_enc, groq_key_last4, catalog_web_search_enabled")
+          .select("model, groq_key_enc, groq_key_last4")
           .eq("user_id", uid)
           .maybeSingle();
         return json({
@@ -181,30 +181,12 @@ Deno.serve(async (req) => {
           model: data?.model ?? null,
           provider: "groq",
           groq: { hasKey: !!data?.groq_key_enc, last4: data?.groq_key_last4 ?? null },
-          catalogWebSearchEnabled: data?.catalog_web_search_enabled === true,
         });
       }
 
       case "whoami": {
         const { data } = await admin.from("admins").select("user_id").eq("user_id", uid).maybeSingle();
         return json({ is_admin: !!data });
-      }
-
-      case "set_catalog_search": {
-        const enabled = body.enabled === true;
-        if (enabled) {
-          const { data: groqSettings, error: groqSettingsError } = await admin.from("user_settings")
-            .select("groq_key_enc").eq("user_id", uid).maybeSingle();
-          if (groqSettingsError) throw new Error("db_error");
-          if (!groqSettings?.groq_key_enc) return json({ error: "sin_clave_groq" }, 400);
-        }
-        const { error } = await admin.from("user_settings").upsert({
-          user_id: uid,
-          catalog_web_search_enabled: enabled,
-          updated_at: new Date().toISOString(),
-        });
-        if (error) throw new Error("db_error");
-        return json({ ok: true, enabled });
       }
 
       case "save_key": {
