@@ -85,8 +85,8 @@
         '<tr><th>' + esc(x.field) +
         (x.market && x.market !== 'Global' ? '<small> · ' + esc(x.market) + '</small>' : '') +
         '</th><td>' + esc([x.value, x.unit].filter(Boolean).join(' ')) +
-        ' <span class="fs-tag">ENCICLOPEDIA</span>' +
-        (x.source_url ? ' <a href="' + esc(x.source_url) + '" target="_blank" rel="noopener noreferrer">FUENTE</a>' : '') +
+        ' <span class="fs-tag">' + esc(x.source_name || 'ENCICLOPEDIA') + '</span>' +
+        (x.source_url ? ' <a href="' + esc(x.source_url) + '" target="_blank" rel="noopener noreferrer">VER FUENTE</a>' : '') +
         '</td></tr>'
       ).join('') + '</table>';
     };
