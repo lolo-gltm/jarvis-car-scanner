@@ -57,6 +57,18 @@ async function throttle(uid: string, action: string, max: number) {
   return true;
 }
 
+async function throttleWindow(uid: string, action: string, max: number, windowMs: number) {
+  const since = new Date(Date.now() - windowMs).toISOString();
+  const { count, error } = await admin.from("rate_events")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", uid).eq("action", action).gte("created_at", since);
+  if (error) throw new Error("rate_limit_check_failed");
+  if ((count ?? 0) >= max) return false;
+  const { error: insertError } = await admin.from("rate_events").insert({ user_id: uid, action });
+  if (insertError) throw new Error("rate_limit_write_failed");
+  return true;
+}
+
 const SYSTEM = `Sos el módulo de reconocimiento visual de vehículos de JARVIS.
 Reconocés automóviles y motocicletas de cualquier marca: autos de calle, deportivos, clásicos, SUV, pickups, utilitarios, eléctricos e híbridos; motos urbanas, touring, adventure, deportivas, clásicas, scooters y eléctricas.
 Recibís de 1 a 4 fotos del MISMO vehículo. UNA SOLA FOTO ES SUFICIENTE PARA INTENTAR LA IDENTIFICACIÓN. Nunca exijas que el usuario aporte las cuatro vistas. Las fotos adicionales son opcionales y solo sirven para aumentar la confianza o precisar generación, año y versión. Combiná toda la evidencia disponible.
@@ -623,6 +635,14 @@ Deno.serve(async (req) => {
     if (!encKey) return json({ error: "sin_clave_groq" }, 400);
     if (!st?.model) return json({ error: "sin_modelo" }, 400);
 
+    // Guardas conservadoras del plan gratuito de Groq Qwen: máximo 8 solicitudes/minuto y 20/día.
+    // 20 consultas con hasta 3 imágenes mantienen el consumo por debajo del límite público de tokens/día.
+    if (!(await throttleWindow(uid, "identify_free_minute", 8, 60_000))) {
+      return json({ error: "limite_por_minuto_gratis", provider_message: "Se alcanzó el límite gratuito por minuto. Esperá un momento." }, 429);
+    }
+    if (!(await throttleWindow(uid, "identify_free_daily", 20, 24 * 60 * 60 * 1000))) {
+      return json({ error: "limite_diario_gratis", provider_message: "Se alcanzó el máximo gratuito de 20 escaneos por día. No se hará ningún cargo; volvé mañana." }, 429);
+    }
     if (!(await throttle(uid, "identify", 30))) return json({ error: "demasiados_intentos" }, 429);
 
     const apiKey = await decrypt(encKey);
