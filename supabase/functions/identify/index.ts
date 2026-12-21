@@ -361,26 +361,42 @@ function wikipediaCandidateScore(item: any, candidate: any) {
 }
 
 async function findFreeWikipediaArticle(candidate: any) {
-  const query = [candidate.make, candidate.model, candidate.generation, candidate.years].filter(Boolean).join(" ");
-  let successfulSearch = false;
+  const query = [
+    candidate.make, candidate.model, candidate.generation,
+    candidate.years, candidate.year_estimate,
+  ].filter(Boolean).join(" ");
+  let best: any = null;
+  let successfulSearches = 0;
   let lastError = "";
+
+  // Query both language editions and choose the strongest match overall.
+  // This prevents a general English article from hiding an exact Spanish generation page.
   for (const language of ["en", "es"]) {
     try {
-      const result = await wikiApi(language, { action: "query", list: "search", srsearch: query, srlimit: "6", srnamespace: "0" });
-      successfulSearch = true;
+      const result = await wikiApi(language, {
+        action: "query", list: "search", srsearch: query,
+        srlimit: "8", srnamespace: "0",
+      });
+      successfulSearches++;
       const ranked = (result?.query?.search ?? [])
-        .map((item: any) => ({ item, score: wikipediaCandidateScore(item, candidate) }))
+        .map((item: any) => ({
+          item,
+          score: wikipediaCandidateScore(item, candidate),
+        }))
         .filter((item: any) => item.score >= 100)
         .sort((x: any, y: any) => y.score - x.score);
-      if (ranked.length) return { language, page: ranked[0].item };
+      if (ranked.length && (!best || ranked[0].score > best.score)) {
+        best = { language, page: ranked[0].item, score: ranked[0].score };
+      }
     } catch (error) {
       lastError = (error as Error).message;
       console.error("Wikipedia API search error:", language, lastError);
     }
   }
-  // If both public API calls fail, let the outer handler retry later instead of caching "no article".
-  if (!successfulSearch && lastError) throw new Error("wikipedia_search_unavailable");
-  return null;
+
+  // If neither language edition answered, do not cache a temporary API failure as "not found".
+  if (!successfulSearches && lastError) throw new Error("wikipedia_search_unavailable");
+  return best;
 }
 function candidateNeedsCatalogResearch(candidate: any, catalog: any) {
   if (!candidate?.make || !candidate?.model) return false;
