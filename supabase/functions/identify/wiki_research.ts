@@ -6,6 +6,33 @@ function keyOf(value: string) {
     .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
 }
 
+export function scoreWikiCandidate(
+  titleValue: string,
+  snippetValue: string,
+  candidate: { make?: string; model?: string; generation?: string; years?: string; year_estimate?: string },
+): number {
+  const title = keyOf(titleValue).replace(/_/g, "");
+  const snippet = keyOf(snippetValue).replace(/_/g, "");
+  const make = keyOf(candidate.make ?? "").replace(/_/g, "");
+  const model = keyOf(candidate.model ?? "").replace(/_/g, "");
+  if (!title || !model || !title.includes(model)) return 0;
+  if (make && !title.includes(make) && !snippet.includes(make)) return 0;
+
+  const generation = keyOf(candidate.generation ?? "").replace(/_/g, "");
+  const yearText = String(candidate.years ?? candidate.year_estimate ?? "");
+  const years = yearText.match(/(?:19|20)\d{2}/g) ?? [];
+  let generationScore = 0;
+  if (generation) {
+    if (title.includes(generation)) generationScore += 90;
+    else if (snippet.includes(generation)) generationScore += 45;
+    else if (years.length && years.some(year => title.includes(year) || snippet.includes(year))) generationScore += 25;
+    else return 0;
+  } else if (years.length && years.some(year => title.includes(year) || snippet.includes(year))) {
+    generationScore += 15;
+  }
+  return 100 + (make && title.includes(make) ? 30 : make && snippet.includes(make) ? 15 : 0) + generationScore;
+}
+
 export function cleanWikiMarkup(raw: string): string {
   let value = String(raw ?? "")
     .replace(/<!--([\s\S]*?)-->/g, " ")
@@ -85,8 +112,15 @@ const LABELS: Record<string, string> = {
   width: "Ancho", anchura: "Ancho", ancho: "Ancho",
   height: "Alto", altura: "Alto", alto: "Alto",
   weight: "Peso", curb_weight: "Peso", peso: "Peso",
-  engine: "Motor", engines: "Motor", motor: "Motor", motorizacion: "Motor",
-  transmission: "Transmisión", transmissions: "Transmisión", transmision: "Transmisión",
+  engine: "Motor", engines: "Motor", motor: "Motor", motorizacion: "Motor", motor_1: "Motor", motor_2: "Motor",
+  transmission: "Transmisión", transmissions: "Transmisión", transmision: "Transmisión", gearbox: "Transmisión",
+  power: "Potencia", power_output: "Potencia", horsepower: "Potencia", bhp: "Potencia", potencia: "Potencia",
+  torque: "Par motor", max_torque: "Par motor", par_motor: "Par motor",
+  top_speed: "Velocidad máxima", maximum_speed: "Velocidad máxima", velocidad_maxima: "Velocidad máxima",
+  acceleration: "Aceleración", zero_to_sixty: "Aceleración", aceleracion: "Aceleración",
+  fuel_economy: "Consumo", fuel_consumption: "Consumo", consumo: "Consumo",
+  fuel_type: "Combustible", fuel: "Combustible", combustible: "Combustible",
+  range: "Autonomía", electric_range: "Autonomía", autonomia: "Autonomía",
   related: "Relacionados", related_models: "Relacionados", relacionados: "Relacionados",
   predecessor: "Antecesor", predecessors: "Antecesor", antecesor: "Antecesor",
   successor: "Sucesor", successors: "Sucesor", sucesor: "Sucesor",
