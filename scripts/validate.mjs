@@ -62,17 +62,19 @@ try {
 
 try {
   const identifyBackend = await readFile("supabase/functions/identify/index.ts", "utf8");
-  if (/await\s+runOfficialResearch\s*\(/.test(identifyBackend)) errors.push("identify backend: quedó activa la investigación antigua de OpenRouter");
-  if (!identifyBackend.includes("https://api.groq.com/openai/v1/chat/completions")) errors.push("identify backend: falta el endpoint de Groq para visión e investigación");
-  if (identifyBackend.includes("https://openrouter.ai/api/v1/chat/completions")) errors.push("identify backend: todavía contiene una llamada de chat a OpenRouter");
-  if (!identifyBackend.includes("type:'browser_search'") && !identifyBackend.includes('type: "browser_search"')) errors.push("identify backend: falta Browser Search de Groq");
-  if (!identifyBackend.includes("catalog_web_search_enabled")) errors.push("identify backend: falta el consentimiento explícito para búsquedas web");
-  if (!identifyBackend.includes('throttle(uid, "catalog_backfill", 4)')) errors.push("identify backend: falta el límite de cuatro fichas por hora");
+  if (!identifyBackend.includes("https://api.groq.com/openai/v1/chat/completions")) errors.push("identify backend: falta Groq para la identificación visual");
+  if (identifyBackend.includes("https://openrouter.ai")) errors.push("identify backend: quedó una llamada de red a OpenRouter");
+  if (identifyBackend.includes("browser_search") || identifyBackend.includes("openai/gpt-oss-20b")) errors.push("identify backend: la búsqueda gratuita no debe usar herramientas o modelos facturables de Groq");
+  if (!identifyBackend.includes("wikipedia.org/w/api.php")) errors.push("identify backend: falta la consulta pública gratuita de Wikipedia");
+  if (!identifyBackend.includes("runFreePublicResearch")) errors.push("identify backend: falta guardar los datos recuperados desde fuentes públicas");
+  if (!identifyBackend.includes("catalog_public_research")) errors.push("identify backend: falta el límite de consultas públicas");
+
+  const wikiHelpers = await readFile("supabase/functions/identify/wiki_research.ts", "utf8");
+  if (!wikiHelpers.includes("parseWikiInfobox") || !wikiHelpers.includes("mapWikiFacts")) errors.push("wiki research: falta el parser de fichas técnicas Wikipedia");
 
   const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
-  if (!settingsBackend.includes('case "set_catalog_search"')) errors.push("settings backend: falta la opción para activar/desactivar búsquedas de Groq");
-  if (!settingsBackend.includes("catalogWebSearchEnabled")) errors.push("settings backend: no devuelve el estado del consentimiento de búsqueda");
   if (settingsBackend.includes("https://openrouter.ai")) errors.push("settings backend: todavía conserva llamadas de red a OpenRouter");
+  if (settingsBackend.includes("set_catalog_search") || settingsBackend.includes("catalog_web_search_enabled")) errors.push("settings backend: quedó el interruptor obsoleto de búsqueda de pago");
   if (!settingsBackend.includes("https://api.groq.com/openai/v1/models")) errors.push("settings backend: falta validar la clave Groq");
 
   const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
