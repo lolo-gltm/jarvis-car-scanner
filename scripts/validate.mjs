@@ -72,6 +72,8 @@ try {
   const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
   if (!settingsBackend.includes('case "set_catalog_search"')) errors.push("settings backend: falta la opción para activar/desactivar búsquedas de Groq");
   if (!settingsBackend.includes("catalogWebSearchEnabled")) errors.push("settings backend: no devuelve el estado del consentimiento de búsqueda");
+  if (settingsBackend.includes("https://openrouter.ai")) errors.push("settings backend: todavía conserva llamadas de red a OpenRouter");
+  if (!settingsBackend.includes("https://api.groq.com/openai/v1/models")) errors.push("settings backend: falta validar la clave Groq");
 
   const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
   for (const file of publicFiles) {
