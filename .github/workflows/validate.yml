@@ -33,6 +33,8 @@ jobs:
         run: deno check supabase/functions/settings/index.ts
       - name: Test image and history payload helpers
         run: deno test supabase/functions/identify/scan_helpers_test.ts
+      - name: Test free Wikipedia infobox parsing
+        run: deno test supabase/functions/identify/wiki_research_test.ts
       - name: Test official manufacturer source validation
         run: deno test supabase/functions/identify/catalog_research_test.ts
       - name: Test official brand website resolution
