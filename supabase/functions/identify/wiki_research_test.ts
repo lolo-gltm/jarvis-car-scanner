@@ -15,7 +15,7 @@ Deno.test("parsea campos de infobox y limpia enlaces/referencias", () => {
   const facts = mapWikiFacts(fields);
   assertEquals(facts.find(x => x.field === "Fabricante")?.value, "Porsche AG");
   assertEquals(facts.find(x => x.field === "Producción")?.value, "1974–1989");
-  assertEquals(facts.find(x => x.field === "Carrocería")?.value, "* Coupe; * Targa");
+  assertEquals(facts.find(x => x.field === "Carrocería")?.value, "Coupe; Targa");
   assertEquals(facts.find(x => x.field === "Distancia entre ejes")?.value, "89.4 in");
 });
 
