@@ -25,7 +25,8 @@ export function cleanWikiMarkup(raw: string): string {
     .replace(/'''?/g, "")
     .replace(/\{\{[^{}]*\}\}/g, " ");
   for (let i = 0; i < 3; i++) value = value.replace(/\{\{[^{}]*\}\}/g, " ");
-  return value.replace(/[\[\]{}]/g, " ").replace(/\s+/g, " ").replace(/\s*;\s*/g, "; ").trim();
+  return value.replace(/[\[\]{}]/g, " ").replace(/\s*\|\s*/g, "; ")
+    .replace(/(^|\s)\*\s*/g, "$1").replace(/\s+/g, " ").replace(/\s*;\s*/g, "; ").trim();
 }
 
 export function parseWikiInfobox(wikitext: string): WikiInfoboxField[] {
