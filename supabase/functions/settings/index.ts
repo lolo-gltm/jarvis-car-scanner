@@ -53,7 +53,7 @@ async function decrypt(b64: string) {
 }
 
 const GROQ_VISION_MODELS = [
-  { id: "qwen/qwen3.8-27b", name: "Groq · Qwen 3.8 27B (gratis · visión · sin entrenamiento)", max_images: 3 },
+  { id: "qwen/qwen3.8-27b", name: "Groq · Qwen 3.8 27B (visión)", max_images: 3 },
 ];
 const isGroqVisionModel = (id: string) => GROQ_VISION_MODELS.some((m) => m.id === id);
 
@@ -185,7 +185,7 @@ Deno.serve(async (req) => {
       case "get": {
         const { data } = await admin
           .from("user_settings")
-          .select("openrouter_key_enc, key_last4, model, ai_provider, groq_key_enc, groq_key_last4")
+          .select("openrouter_key_enc, key_last4, model, ai_provider, groq_key_enc, groq_key_last4, catalog_web_search_enabled")
           .eq("user_id", uid)
           .maybeSingle();
         return json({
@@ -194,12 +194,30 @@ Deno.serve(async (req) => {
           model: data?.model ?? null,
           provider: data?.ai_provider === "groq" ? "groq" : "openrouter",
           groq: { hasKey: !!data?.groq_key_enc, last4: data?.groq_key_last4 ?? null },
+          catalogWebSearchEnabled: data?.catalog_web_search_enabled === true,
         });
       }
 
       case "whoami": {
         const { data } = await admin.from("admins").select("user_id").eq("user_id", uid).maybeSingle();
         return json({ is_admin: !!data });
+      }
+
+      case "set_catalog_search": {
+        const enabled = body.enabled === true;
+        if (enabled) {
+          const { data: groqSettings, error: groqSettingsError } = await admin.from("user_settings")
+            .select("groq_key_enc").eq("user_id", uid).maybeSingle();
+          if (groqSettingsError) throw new Error("db_error");
+          if (!groqSettings?.groq_key_enc) return json({ error: "sin_clave_groq" }, 400);
+        }
+        const { error } = await admin.from("user_settings").upsert({
+          user_id: uid,
+          catalog_web_search_enabled: enabled,
+          updated_at: new Date().toISOString(),
+        });
+        if (error) throw new Error("db_error");
+        return json({ ok: true, enabled });
       }
 
       case "save_key": {
@@ -311,7 +329,7 @@ Deno.serve(async (req) => {
         if (body.provider === "groq") {
           return json({
             provider: "groq",
-            models: GROQ_VISION_MODELS.map((m) => ({ id: m.id, name: m.name, in_per_m: 0, out_per_m: 0, max_images: m.max_images })),
+            models: GROQ_VISION_MODELS.map((m) => ({ id: m.id, name: m.name, in_per_m: null, out_per_m: null, max_images: m.max_images })),
           });
         }
         const r = await fetch("https://openrouter.ai/api/v1/models");
