@@ -156,6 +156,10 @@
         (candidate.model && typeof window.JCS_fsRegister === 'function' ? '<button type="button" class="fs-open" data-fs="' + window.JCS_fsRegister(candidate, index === 0 ? r.catalog : null) + '">VER FICHA COMPLETA · FOTOS Y MOTOR</button>' : '') +
         '</article>';
     });
+    h += '<div class="fix"><button type="button" class="fs-open-fix">NO ES ESTE AUTO</button><form class="fix-form" hidden>' +
+      '<input name="make" placeholder="Marca (ej. Volkswagen)" maxlength="60" required>' +
+      '<input name="model" placeholder="Modelo (ej. Nivus)" maxlength="80" required>' +
+      '<button type="submit">VER FICHA CORRECTA</button></form></div>';
     if (r.market_note) h += '<div class="result-note"><b>Mercado:</b> ' + esc(r.market_note) + '</div>';
     if (r.uncertainty) h += '<div class="result-note">' + esc(r.uncertainty) + '</div>';
     if (r.ask_for) h += '<div class="result-note"><b>Para afinar:</b> ' + esc(r.ask_for) + '</div>';
@@ -164,6 +168,18 @@
     return h;
   }
   window.JCS_renderResult = render;
+
+  // Corrección manual: abre la ficha del modelo que indica el usuario (no entrena a la IA).
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.fs-open-fix');
+    if (b) b.nextElementSibling.hidden = !b.nextElementSibling.hidden;
+  });
+  document.addEventListener('submit', e => {
+    if (!e.target.classList || !e.target.classList.contains('fix-form')) return;
+    e.preventDefault();
+    const make = e.target.elements.make.value.trim(), model = e.target.elements.model.value.trim();
+    if (make && model && window.JCS_fsRegister && window.JCS_openFullSheet) window.JCS_openFullSheet(window.JCS_fsRegister({ make, model }, null));
+  });
 
   // Estados reales del análisis: cada paso se marca solo cuando ocurre.
   const STEPS = ['Preparando imagen', 'Analizando características (IA)', 'Comparando candidatos', 'Consultando enciclopedia', 'Preparando ficha técnica', 'Resultado'];

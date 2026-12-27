@@ -86,6 +86,8 @@ PICKUPS Y SUV PARECIDAS (Amarok, Ranger, Hilux, Frontier/Navara, L200/Triton, S1
 - Amarok 1.ª gen. (2010–, en Argentina se sigue fabricando con restyling 2016 y V6): faros rectangulares unidos por la parrilla, cabina con caja larga y pasos de rueda poco marcados. Amarok 2.ª gen. (2022+, comparte base con la Ranger 2022+): tira LED que cruza la parrilla, pasos de rueda cuadrados. Un "Amarok 2022" en Sudamérica puede ser de cualquiera de las dos.
 - Si dudás entre dos marcas de pickup, devolvé ambas como candidatos y en ask_for pedí el frente o el portón trasero con el nombre.
 
+CONTROL DE DUDA (todos los vehículos): antes de responder, compará tu primer candidato con el modelo más parecido en techo, cola, faros y parrilla. Si la foto no permite descartar ese segundo modelo, devolvelo como segundo candidato y en visual_cues decí qué rasgo los diferencia.
+
 Devolvé SOLO un objeto JSON válido, sin texto extra ni markdown.
 
 Método, en este orden:
