@@ -73,6 +73,12 @@ PICKUPS Y SUV PARECIDAS (Amarok, Ranger, Hilux, Frontier/Navara, L200/Triton, S1
 - Sin texto legible, compará el logo y la parrilla: VW (círculo con V y W) con parrilla horizontal de lamas que une los faros = Amarok; Ford (óvalo) con faros en C = Ranger; Nissan con parrilla en V cromada "V-motion" y faros tipo bumerán = Frontier/Navara; Toyota (tres óvalos) con parrilla trapezoidal grande = Hilux.
 - Amarok 1.ª gen. (2010–, en Argentina se sigue fabricando con restyling 2016 y V6): faros rectangulares unidos por la parrilla, cabina con caja larga y pasos de rueda poco marcados. Amarok 2.ª gen. (2022+, comparte base con la Ranger 2022+): tira LED que cruza la parrilla, pasos de rueda cuadrados. Un "Amarok 2022" en Sudamérica puede ser de cualquiera de las dos.
 - Si dudás entre dos marcas de pickup, devolvé ambas como candidatos y en ask_for pedí el frente o el portón trasero con el nombre.
+SUV CHICOS DE VOLKSWAGEN (Nivus, T-Cross, Taos, Tera): antes de elegir, mirá la forma del techo y del portón.
+- Nivus: SUV coupé; el techo cae en diagonal hacia una luneta muy inclinada, la cola es más larga y baja y las ópticas traseras son alargadas y horizontales.
+- T-Cross: techo alto y casi recto hasta atrás, portón casi vertical y cola corta.
+- En una vista lateral con caída de techo tipo coupé, el candidato principal es Nivus y no T-Cross.
+
+CONTROL DE DUDA (todos los vehículos): antes de responder, compará tu primer candidato con el modelo más parecido en techo, cola, faros y parrilla. Si la foto no permite descartar ese segundo modelo, devolvelo como segundo candidato y en visual_cues decí qué rasgo los diferencia.
 
 Devolvé SOLO un objeto JSON válido, sin texto extra ni markdown.
 
