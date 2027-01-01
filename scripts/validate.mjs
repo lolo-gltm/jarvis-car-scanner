@@ -64,7 +64,7 @@ try {
   const identifyBackend = await readFile("supabase/functions/identify/index.ts", "utf8");
   if (!identifyBackend.includes("https://api.groq.com/openai/v1/chat/completions")) errors.push("identify backend: falta Groq para la identificación visual");
   if (!identifyBackend.includes("https://openrouter.ai/api/v1/chat/completions")) errors.push("identify backend: falta OpenRouter como proveedor alternativo");
-  const identifyOpenRouterEndpoints = [...identifyBackend.matchAll(/https:\/\/openrouter\.ai\/[^\\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
+  const identifyOpenRouterEndpoints = [...identifyBackend.matchAll(/https:\/\/openrouter\.ai\/[^\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
   if (identifyOpenRouterEndpoints.some((url) => url !== "https://openrouter.ai/api/v1/chat/completions")) {
     errors.push("identify backend: hay un endpoint de OpenRouter no autorizado");
   }
@@ -79,7 +79,7 @@ try {
   const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
   if (!settingsBackend.includes("https://openrouter.ai/api/v1/key")) errors.push("settings backend: falta validar la clave OpenRouter");
   if (!settingsBackend.includes("https://openrouter.ai/api/v1/models")) errors.push("settings backend: falta listar modelos gratuitos con visión de OpenRouter");
-  const settingsOpenRouterEndpoints = [...settingsBackend.matchAll(/https:\/\/openrouter\.ai\/[^\\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
+  const settingsOpenRouterEndpoints = [...settingsBackend.matchAll(/https:\/\/openrouter\.ai\/[^\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
   if (settingsOpenRouterEndpoints.some((url) =>
     url !== "https://openrouter.ai/api/v1/key" && url !== "https://openrouter.ai/api/v1/models"
   )) errors.push("settings backend: hay un endpoint de OpenRouter no autorizado");
