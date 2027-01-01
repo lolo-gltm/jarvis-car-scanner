@@ -411,7 +411,7 @@ button:disabled{box-shadow:none}
 
   <div id="secAuth" class="hidden">
     <h3>CUENTA</h3>
-    <p>Iniciá sesión para guardar tu clave de Groq de forma segura en el servidor.</p>
+    <p>Iniciá sesión para guardar tus claves de Groq y OpenRouter de forma segura en el servidor.</p>
     <input id="aEmail" type="email" placeholder="correo" autocomplete="email">
     <input id="aPass" type="password" placeholder="contraseña (mín. 8 caracteres)" autocomplete="current-password">
     <div class="row"><button id="bIn">INGRESAR</button><button id="bUp">CREAR CUENTA</button></div>
@@ -423,18 +423,25 @@ button:disabled{box-shadow:none}
     <p id="who"></p>
     <div class="row"><button id="bOut" style="flex:none;width:150px">CERRAR SESIÓN</button></div>
 
-    <h3>PROVEEDOR DE IA</h3>
-    <select id="pSel" disabled>
-      <option value="groq">Groq · visión e investigación</option>
+    <h3>PROVEEDOR ACTIVO</h3>
+    <select id="pSel">
+      <option value="groq">Groq</option>
+      <option value="openrouter">OpenRouter</option>
     </select>
     <p id="pState" class="note"></p>
 
-    <h3 id="kTitle">CLAVE DE GROQ</h3>
-    <p id="keyState">Verificando…</p>
-    <input id="kIn" type="password" placeholder="gsk_..." autocomplete="off" autocapitalize="off" spellcheck="false">
-    <div class="row"><button id="bKeySave">GUARDAR CLAVE</button><button id="bKeyDel">BORRAR CLAVE</button></div>
-    <p class="note" id="kNote">La clave se valida con el proveedor, se cifra en el servidor y nunca vuelve a este dispositivo (solo se muestran los últimos 4 caracteres).</p>
-    <p id="kMsg"></p>
+    <h3>CLAVE DE GROQ</h3>
+    <p id="groqKeyState">Verificando…</p>
+    <input id="groqKeyIn" type="password" placeholder="gsk_..." autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="row"><button id="bGroqKeySave">GUARDAR CLAVE GROQ</button><button id="bGroqKeyDel">BORRAR</button></div>
+    <p id="groqKeyMsg" class="note"></p>
+
+    <h3>CLAVE DE OPENROUTER</h3>
+    <p id="openrouterKeyState">Verificando…</p>
+    <input id="openrouterKeyIn" type="password" placeholder="sk-or-v1-..." autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="row"><button id="bOpenrouterKeySave">GUARDAR CLAVE OPENROUTER</button><button id="bOpenrouterKeyDel">BORRAR</button></div>
+    <p id="openrouterKeyMsg" class="note"></p>
+    <p class="note">Las dos claves se guardan por separado, cifradas en el servidor. JARVIS nunca vuelve a mostrarlas completas.</p>
 
     <h3>MODELO DE IA CON VISIÓN</h3>
     <p id="modelState">Modelo actual: —</p>
