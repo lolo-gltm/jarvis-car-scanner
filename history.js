@@ -159,7 +159,7 @@
       "¿Borrar permanentemente todos tus datos guardados por JARVIS?\n\n" +
       "Se eliminarán escaneos, solicitudes y respuestas de IA guardadas, fotos, consultas VIN, vehículos del garaje e inspecciones. " +
       "También se quitarán las entradas de caché VIN relacionadas.\n\n" +
-      "Tu cuenta, clave de IA cifrada y modelo elegido se conservarán. Los contadores anti-abuso de los últimos 60 minutos se mantienen hasta que caduquen. " +
+      "Tu cuenta, claves de Groq y OpenRouter cifradas y modelo elegido se conservarán. Los contadores anti-abuso de los últimos 60 minutos se mantienen hasta que caduquen. " +
       "Esta acción no puede borrar registros internos de OpenRouter ni logs técnicos externos. No se puede deshacer."
     );
     if (!confirmed) return;
@@ -243,7 +243,7 @@
       return;
     }
     const typed = window.prompt(
-      "Esto borra TODO tu historial: escaneos, fotos, inspecciones y el registro de cada consulta a la IA, incluido el de la última hora. No se puede deshacer. Tu clave de OpenRouter, tu modelo y tu garaje no se borran.\n\nPara confirmar, escribí BORRAR:"
+      "Esto borra TODO tu historial: escaneos, fotos, inspecciones y el registro de cada consulta a la IA, incluido el de la última hora. No se puede deshacer. Tus claves de Groq y OpenRouter, tu modelo y tu garaje no se borran.\n\nPara confirmar, escribí BORRAR:"
     );
     if (typed === null) return;
     if (typed.trim() !== "BORRAR") {
@@ -275,7 +275,7 @@
       const memoryNote = typeof window.JCS_clearIdentificationMemory === "function" && !window.JCS_clearIdentificationMemory()
         ? " La identificación sigue en curso: al terminar, volvé a tocar el botón para limpiar la memoria."
         : "";
-      status.textContent = "Listo: se borraron " + (d.scans || 0) + " escaneo(s), " + (d.photos || 0) + " foto(s), " + (d.inspections || 0) + " inspección(es) y " + (d.query_events || 0) + " registro(s) de consulta. No queda ningún escaneo, foto ni registro de consultas. La clave, el modelo y el garaje se conservan." + memoryNote;
+      status.textContent = "Listo: se borraron " + (d.scans || 0) + " escaneo(s), " + (d.photos || 0) + " foto(s), " + (d.inspections || 0) + " inspección(es) y " + (d.query_events || 0) + " registro(s) de consulta. No queda ningún escaneo, foto ni registro de consultas. Las claves de Groq y OpenRouter, el modelo y el garaje se conservan." + memoryNote;
     } catch (_) {
       status.textContent = "No se pudo borrar el historial. Probá de nuevo en un momento.";
     } finally {
