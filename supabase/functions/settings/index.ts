@@ -250,22 +250,46 @@ Deno.serve(async (req) => {
           return json({ error: provider === "groq" ? "clave_rechazada_por_groq" : "clave_rechazada_por_openrouter" }, 400);
         }
 
-        const update = provider === "groq"
-          ? { user_id: uid, groq_key_enc: await encrypt(key), groq_key_last4: key.slice(-4), updated_at: new Date().toISOString() }
-          : { user_id: uid, openrouter_key_enc: await encrypt(key), key_last4: key.slice(-4), updated_at: new Date().toISOString() };
-        const { error } = await admin.from("user_settings").upsert(update);
-        if (error) throw new Error("db_error");
+        if (provider === "groq") {
+          const { error } = await admin.from("user_settings").upsert({
+            user_id: uid,
+            groq_key_enc: await encrypt(key),
+            groq_key_last4: key.slice(-4),
+            updated_at: new Date().toISOString(),
+          });
+          if (error) throw new Error("db_error");
+        } else {
+          const { error } = await admin.from("user_settings").upsert({
+            user_id: uid,
+            openrouter_key_enc: await encrypt(key),
+            key_last4: key.slice(-4),
+            updated_at: new Date().toISOString(),
+          });
+          if (error) throw new Error("db_error");
+        }
         return json({ ok: true, provider, last4: key.slice(-4) });
       }
 
       case "delete_key": {
         const provider = body.provider === "openrouter" ? "openrouter" : body.provider === "groq" ? "groq" : null;
         if (!provider) return json({ error: "proveedor_no_disponible" }, 400);
-        const update = provider === "groq"
-          ? { user_id: uid, groq_key_enc: null, groq_key_last4: null, updated_at: new Date().toISOString() }
-          : { user_id: uid, openrouter_key_enc: null, key_last4: null, updated_at: new Date().toISOString() };
-        const { error } = await admin.from("user_settings").upsert(update);
-        if (error) throw new Error("db_error");
+        if (provider === "groq") {
+          const { error } = await admin.from("user_settings").upsert({
+            user_id: uid,
+            groq_key_enc: null,
+            groq_key_last4: null,
+            updated_at: new Date().toISOString(),
+          });
+          if (error) throw new Error("db_error");
+        } else {
+          const { error } = await admin.from("user_settings").upsert({
+            user_id: uid,
+            openrouter_key_enc: null,
+            key_last4: null,
+            updated_at: new Date().toISOString(),
+          });
+          if (error) throw new Error("db_error");
+        }
         return json({ ok: true, provider });
       }
 
