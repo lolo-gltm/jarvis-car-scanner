@@ -272,8 +272,9 @@ Deno.serve(async (req) => {
       case "set_provider": {
         const provider = body.provider === "openrouter" ? "openrouter" : body.provider === "groq" ? "groq" : null;
         if (!provider) return json({ error: "proveedor_no_disponible" }, 400);
+        // Un modelo de otro proveedor no debe reutilizarse al cambiar de proveedor.
         const { error } = await admin.from("user_settings").upsert({
-          user_id: uid, ai_provider: provider, updated_at: new Date().toISOString(),
+          user_id: uid, ai_provider: provider, model: null, updated_at: new Date().toISOString(),
         });
         if (error) throw new Error("db_error");
         return json({ ok: true, provider });
