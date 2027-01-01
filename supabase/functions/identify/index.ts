@@ -754,30 +754,32 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const { data: st } = await admin
+    const { data: st, error: settingsError } = await admin
       .from("user_settings")
-      .select("model, groq_key_enc")
+      .select("model, ai_provider, groq_key_enc, openrouter_key_enc")
       .eq("user_id", uid)
       .maybeSingle();
-    // JARVIS utiliza Groq para toda la identificación visual. OpenRouter ya no participa en este flujo.
-    const useGroq = true;
-    const providerName = "groq";
-    const encKey = st?.groq_key_enc;
-    if (!encKey) return json({ error: "sin_clave_groq" }, 400);
+    if (settingsError) throw new Error("db_error");
+
+    const providerName = st?.ai_provider === "openrouter" ? "openrouter" : "groq";
+    const useGroq = providerName === "groq";
+    const encKey = useGroq ? st?.groq_key_enc : st?.openrouter_key_enc;
+    if (!encKey) return json({ error: useGroq ? "sin_clave_groq" : "sin_clave_openrouter" }, 400);
     if (!st?.model) return json({ error: "sin_modelo" }, 400);
 
-    // Guardas conservadoras del plan gratuito de Groq Qwen: máximo 8 solicitudes/minuto y 20/día.
-    // 20 consultas con hasta 3 imágenes mantienen el consumo por debajo del límite público de tokens/día.
-    if (!(await throttleWindow(uid, "identify_free_minute", 8, 60_000))) {
-      return json({ error: "limite_por_minuto_gratis", provider_message: "Se alcanzó el límite gratuito por minuto. Esperá un momento." }, 429);
-    }
-    if (!(await throttleWindow(uid, "identify_free_daily", 20, 24 * 60 * 60 * 1000))) {
-      return json({ error: "limite_diario_gratis", provider_message: "Se alcanzó el máximo gratuito de 20 escaneos por día. No se hará ningún cargo; volvé mañana." }, 429);
+    // Se conservan límites específicos del plan gratuito de Groq; OpenRouter aplica sus propios límites gratuitos.
+    if (useGroq) {
+      if (!(await throttleWindow(uid, "identify_free_minute", 8, 60_000))) {
+        return json({ error: "limite_por_minuto_gratis", provider_message: "Se alcanzó el límite gratuito por minuto de Groq. Esperá un momento." }, 429);
+      }
+      if (!(await throttleWindow(uid, "identify_free_daily", 20, 24 * 60 * 60 * 1000))) {
+        return json({ error: "limite_diario_gratis", provider_message: "Se alcanzó el máximo gratuito de 20 escaneos por día en Groq. Volvé mañana." }, 429);
+      }
     }
     if (!(await throttle(uid, "identify", 30))) return json({ error: "demasiados_intentos" }, 429);
 
     const apiKey = await decrypt(encKey);
-    // Groq acepta como máximo 3 imágenes por consulta en qwen/qwen3.8-27b.
+    // Groq admite hasta tres fotos en el modelo configurado; OpenRouter recibe las cuatro capturas.
     const sentImages = useGroq ? images.slice(0, 3) : images;
     const userText = `Estas son ${sentImages.length} foto(s) del mismo vehículo. Identificalo y respondé solo con el JSON pedido.`;
     const chatMessages = [
@@ -792,58 +794,92 @@ Deno.serve(async (req) => {
     ];
     let r: Response;
     try {
-      r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: st.model,
-          temperature: 0.1,
-          max_completion_tokens: 512,
-          reasoning_effort: "none",
-          response_format: { type: "json_object" },
-          messages: chatMessages,
-        }),
-        signal: AbortSignal.timeout(45_000),
-      });
+      r = await fetch(
+        useGroq
+          ? "https://api.groq.com/openai/v1/chat/completions"
+          : "https://openrouter.ai/api/v1/chat/completions",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+            ...(useGroq ? {} : {
+              "HTTP-Referer": "https://lolo-gltm.github.io/jarvis-car-scanner/",
+              "X-OpenRouter-Title": "JARVIS Car Scanner",
+            }),
+          },
+          body: JSON.stringify(useGroq ? {
+            model: st.model,
+            temperature: 0.1,
+            max_completion_tokens: 512,
+            reasoning_effort: "none",
+            response_format: { type: "json_object" },
+            messages: chatMessages,
+          } : {
+            model: st.model,
+            temperature: 0.1,
+            max_tokens: 700,
+            messages: chatMessages,
+          }),
+          signal: AbortSignal.timeout(45_000),
+        },
+      );
     } catch (requestError) {
       const requestErrorName = (requestError as Error)?.name;
       if (requestErrorName === "TimeoutError" || requestErrorName === "AbortError") {
-        return json({ error: "groq_timeout" }, 504);
+        return json({ error: useGroq ? "groq_timeout" : "openrouter_timeout" }, 504);
       }
-      console.error("Groq request unavailable:", requestErrorName || "unknown");
-      return json({ error: "groq_error" }, 502);
+      console.error(providerName + " request unavailable:", requestErrorName || "unknown");
+      return json({ error: useGroq ? "groq_error" : "openrouter_error" }, 502);
     }
 
     if (!r.ok) {
-      let groqMessage = "";
+      let providerMessage = "";
       try {
         const errorPayload = await r.json();
-        groqMessage = safeText(errorPayload?.error?.message ?? errorPayload?.message ?? "", 320);
+        providerMessage = safeText(errorPayload?.error?.message ?? errorPayload?.message ?? "", 320);
       } catch {
-        groqMessage = "Groq no devolvió un detalle legible.";
+        providerMessage = providerName + " no devolvió un detalle legible.";
       }
-      groqMessage = groqMessage.replace(/gsk_[A-Za-z0-9]+/gi, "[redactado]").replace(/Bearer\\s+\\S+/gi, "Bearer [redactado]");
-      console.error("Groq request failed:", r.status, groqMessage);
-      const groqMap: Record<number, string> = {
-        401: "clave_invalida_en_groq",
-        404: "modelo_no_disponible_en_groq",
+      providerMessage = providerMessage
+        .replace(/gsk_[A-Za-z0-9]+/gi, "[redactado]")
+        .replace(/sk-or-v1-[a-f0-9]+/gi, "[redactado]")
+        .replace(/Bearer\s+\S+/gi, "Bearer [redactado]");
+      console.error(providerName + " request failed:", r.status, providerMessage);
+
+      if (useGroq) {
+        const groqMap: Record<number, string> = {
+          401: "clave_invalida_en_groq", 404: "modelo_no_disponible_en_groq",
+          413: "imagen_invalida", 429: "limite_groq",
+        };
+        if (r.status === 429) {
+          const retryMatch = providerMessage.match(/Please try again in ([0-9]+(?:\.[0-9]+)?)s/i);
+          const retryAfterSeconds = retryMatch ? Math.max(1, Math.ceil(Number(retryMatch[1]))) : null;
+          const requestTooLarge = /request too large/i.test(providerMessage);
+          return json({
+            error: requestTooLarge ? "groq_pedido_grande" : "limite_groq",
+            provider_status: 429,
+            retry_after_seconds: retryAfterSeconds,
+            provider_message: requestTooLarge
+              ? "La consulta supera el límite de tamaño de Groq."
+              : "Se alcanzó un límite de Groq. Probá de nuevo más tarde.",
+          }, 429);
+        }
+        return json({ error: groqMap[r.status] ?? "groq_error", provider_status: r.status, provider_message: providerMessage }, 502);
+      }
+
+      const openRouterMap: Record<number, string> = {
+        401: "clave_invalida_en_openrouter",
+        402: "saldo_insuficiente",
+        404: "modelo_no_disponible_en_openrouter",
         413: "imagen_invalida",
-        429: "limite_groq",
+        429: "limite_openrouter",
       };
-      if (r.status === 429) {
-        const retryMatch = groqMessage.match(/Please try again in ([0-9]+(?:\\.[0-9]+)?)s/i);
-        const retryAfterSeconds = retryMatch ? Math.max(1, Math.ceil(Number(retryMatch[1]))) : null;
-        const requestTooLarge = /request too large/i.test(groqMessage);
-        return json({
-          error: requestTooLarge ? "groq_pedido_grande" : "limite_groq",
-          provider_status: 429,
-          retry_after_seconds: retryAfterSeconds,
-          provider_message: requestTooLarge
-            ? "La consulta supera el límite de tamaño de Groq."
-            : "Se alcanzó un límite de Groq. Probá de nuevo más tarde.",
-        }, 429);
-      }
-      return json({ error: groqMap[r.status] ?? "groq_error", provider_status: r.status, provider_message: groqMessage }, 502);
+      return json({
+        error: openRouterMap[r.status] ?? "openrouter_error",
+        provider_status: r.status,
+        provider_message: providerMessage,
+      }, r.status === 429 ? 429 : 502);
     }
 
     const j = await r.json();
@@ -943,7 +979,7 @@ Deno.serve(async (req) => {
           provider: providerName,
           model: st.model,
           temperature: 0.1,
-          max_tokens: useGroq ? null : 1600,
+          max_tokens: useGroq ? null : 700,
           max_completion_tokens: useGroq ? 512 : null,
           messages: [
             { role: "system", content: SYSTEM },
