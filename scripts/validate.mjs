@@ -63,7 +63,11 @@ try {
 try {
   const identifyBackend = await readFile("supabase/functions/identify/index.ts", "utf8");
   if (!identifyBackend.includes("https://api.groq.com/openai/v1/chat/completions")) errors.push("identify backend: falta Groq para la identificación visual");
-  if (identifyBackend.includes("https://openrouter.ai")) errors.push("identify backend: quedó una llamada de red a OpenRouter");
+  if (!identifyBackend.includes("https://openrouter.ai/api/v1/chat/completions")) errors.push("identify backend: falta OpenRouter como proveedor alternativo");
+  const identifyOpenRouterEndpoints = [...identifyBackend.matchAll(/https:\/\/openrouter\.ai\/[^\\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
+  if (identifyOpenRouterEndpoints.some((url) => url !== "https://openrouter.ai/api/v1/chat/completions")) {
+    errors.push("identify backend: hay un endpoint de OpenRouter no autorizado");
+  }
   if (identifyBackend.includes("browser_search") || identifyBackend.includes("openai/gpt-oss-20b")) errors.push("identify backend: la búsqueda gratuita no debe usar herramientas o modelos facturables de Groq");
   if (!identifyBackend.includes("wikipedia.org/w/api.php")) errors.push("identify backend: falta la consulta pública gratuita de Wikipedia");
   if (!identifyBackend.includes("runFreePublicResearch")) errors.push("identify backend: falta guardar los datos recuperados desde fuentes públicas");
@@ -73,9 +77,25 @@ try {
   if (!wikiHelpers.includes("parseWikiInfobox") || !wikiHelpers.includes("mapWikiFacts")) errors.push("wiki research: falta el parser de fichas técnicas Wikipedia");
 
   const settingsBackend = await readFile("supabase/functions/settings/index.ts", "utf8");
-  if (settingsBackend.includes("https://openrouter.ai")) errors.push("settings backend: todavía conserva llamadas de red a OpenRouter");
+  if (!settingsBackend.includes("https://openrouter.ai/api/v1/key")) errors.push("settings backend: falta validar la clave OpenRouter");
+  if (!settingsBackend.includes("https://openrouter.ai/api/v1/models")) errors.push("settings backend: falta listar modelos gratuitos con visión de OpenRouter");
+  const settingsOpenRouterEndpoints = [...settingsBackend.matchAll(/https:\/\/openrouter\.ai\/[^\\s"'\x60]+/g)].map((match) => match[0].replace(/[),;]+$/, ""));
+  if (settingsOpenRouterEndpoints.some((url) =>
+    url !== "https://openrouter.ai/api/v1/key" && url !== "https://openrouter.ai/api/v1/models"
+  )) errors.push("settings backend: hay un endpoint de OpenRouter no autorizado");
   if (settingsBackend.includes("set_catalog_search") || settingsBackend.includes("catalog_web_search_enabled")) errors.push("settings backend: quedó el interruptor obsoleto de búsqueda de pago");
   if (!settingsBackend.includes("https://api.groq.com/openai/v1/models")) errors.push("settings backend: falta validar la clave Groq");
+  if (!settingsBackend.includes("groq_key_enc") || !settingsBackend.includes("openrouter_key_enc")) {
+    errors.push("settings backend: las claves de ambos proveedores deben guardarse cifradas y separadas");
+  }
+  if (!settingsBackend.includes('modalities.includes("image")') || !settingsBackend.includes("promptPrice === 0") || !settingsBackend.includes("completionPrice === 0")) {
+    errors.push("settings backend: OpenRouter debe filtrar modelos con visión y gratuitos");
+  }
+
+  if (!settingsBackend.includes('case "set_provider"')) errors.push("settings backend: falta el selector de proveedor");
+  if (!identifyBackend.includes('st?.ai_provider === "openrouter"') || !identifyBackend.includes("st?.openrouter_key_enc")) {
+    errors.push("identify backend: no selecciona la clave correspondiente al proveedor activo");
+  }
 
   const publicFiles = ["config.js", "settings.js", "identify.js", "history.js", "scanner-core.js", "index.html"];
   for (const file of publicFiles) {
